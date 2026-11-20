@@ -26,12 +26,16 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     last_seen TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     is_deleted BOOLEAN DEFAULT FALSE,
+    -- Brute-force protection (BE-006): failures in a row; the account is locked until locked_until
+    failed_login_attempts INT NOT NULL DEFAULT 0,
+    locked_until TIMESTAMP WITH TIME ZONE,
+    last_login_at TIMESTAMP WITH TIME ZONE,
     -- Registration profile for analytics (docs/registration-analytics.md). Demographics need consent.
     analytics_consent BOOLEAN NOT NULL DEFAULT FALSE,
     birth_year SMALLINT CHECK (birth_year >= 1900),
     city VARCHAR(80),
     acquisition_source VARCHAR(20) CHECK (acquisition_source IN ('friends', 'search', 'social', 'parish', 'other')),
-    preferred_language VARCHAR(2) CHECK (preferred_language IN ('ru', 'en', 'be')),
+    preferred_language VARCHAR(5) DEFAULT 'ru' CHECK (preferred_language IN ('ru', 'en', 'be')),
     utm_source VARCHAR(100),
     utm_medium VARCHAR(100),
     utm_campaign VARCHAR(100),
@@ -42,14 +46,21 @@ CREATE TABLE IF NOT EXISTS users (
 -- Username keeps its case but is unique ignoring it (two concurrent sign-ups as "Olga" and "olga").
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_lower ON users (lower(username));
 
--- (refresh_tokens) Login sessions behind the HttpOnly refresh cookie; only a SHA-256 of the token is stored
+-- (refresh_tokens) Refresh tokens behind the HttpOnly cookie; only a SHA-256 of the token is stored.
+-- Every /refresh revokes the token and issues a new one in the same family_id; a revoked token that comes
+-- back revokes the whole family. Revoked rows are kept until expires_at for that check.
 CREATE TABLE IF NOT EXISTS refresh_tokens (
-    token_hash VARCHAR(64) PRIMARY KEY,
+    token_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL,
+    family_id UUID NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+    user_agent VARCHAR(200)
 );
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_refresh_tokens_hash ON refresh_tokens(token_hash);
 
 -- (items) Orthodox church store products (candles, icons, prosphora)
 CREATE TABLE IF NOT EXISTS items (
@@ -67,6 +78,7 @@ CREATE TABLE IF NOT EXISTS items (
 -- (shop_orders, shop_order_lines) Checked-out shop carts; stock is decreased in the same transaction
 CREATE TABLE IF NOT EXISTS shop_orders (
     order_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,  -- NULL for a guest
     customer_name VARCHAR(80),
     status VARCHAR(20) NOT NULL DEFAULT 'accepted',
     total NUMERIC(12, 2) NOT NULL CHECK (total >= 0),
@@ -82,6 +94,7 @@ CREATE TABLE IF NOT EXISTS shop_order_lines (
     unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0),
     line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
 );
+CREATE INDEX IF NOT EXISTS idx_shop_orders_user ON shop_orders(user_id);
 
 -- (shop_order_events) Status history of a shop order; the first event (accepted) is written with the order.
 -- Flow: accepted -> assembling -> ready -> completed; cancelled only from accepted or assembling (returns stock)
@@ -116,6 +129,7 @@ CREATE TABLE IF NOT EXISTS donations (
     transaction_reference VARCHAR(100) UNIQUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_donations_user ON donations(user_id);
 
 -- (appointments) Pastoral counseling and confession bookings
 CREATE TABLE IF NOT EXISTS appointments (

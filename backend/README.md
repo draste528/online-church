@@ -29,32 +29,37 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 При старте пустая таблица `items` заполняется демо-каталогом (`app/data.py`; `SEED_ON_STARTUP=false` отключает). Через БД работают каталог (поиск, фильтры, сортировка), заказы с уменьшением остатков и пожертвования. Пожертвования принимаются только в долларах США (`USD`, константа `CURRENCY` в `app/models.py`).
 
 ## Авторизация и роли
-Код: `app/security.py` (пароли, токены, проверка ролей), `app/api/auth.py`, `app/api/users.py`.
+Код: `app/core/security.py` (пароли, токены, проверка ролей, лимит запросов), `app/api/auth.py`, `app/api/users.py`, `app/create_admin.py`. Контракт всех эндпоинтов — [docs/API.md](../docs/API.md#авторизация).
 
-- **Пароли** хешируются bcrypt. Требования: от 10 символов, не длиннее 72 байт в UTF-8 (дальше bcrypt не читает), буква и цифра, не совпадает с email или именем пользователя (без учёта регистра).
+- **Пароли** хешируются Argon2id (`pwdlib`). Требования: от `PASSWORD_MIN_LENGTH` (10) до 128 символов, буква и цифра, не совпадает с email или именем пользователя и не входит в `app/data/common_passwords.txt` (всё без учёта регистра). Хеши bcrypt, сохранённые до BE-006, принимаются и при входе заменяются на Argon2id.
 - **Email** хранится в нижнем регистре; email и имя пользователя уникальны без учёта регистра (для имени — уникальный индекс на `lower(username)`, чтобы одновременные «Olga» и «olga» не прошли обе).
-- **Access-токен** — JWT (HS256), подписанный `JWT_SECRET`; значения по умолчанию нет, без секрета backend не стартует. В токене только `sub` (id пользователя), `iat` и `exp`; срок жизни — `JWT_EXPIRE_MINUTES` (60 мин).
-- **Refresh-токен** — случайная строка в cookie `refresh_token` (`HttpOnly; SameSite=Strict; Path=/api/v1/auth; Secure`), живёт `REFRESH_EXPIRE_DAYS` (30 дней). В таблице `refresh_tokens` хранится только SHA-256 от него. `/auth/refresh` выдаёт по нему новый access-токен (вход переживает F5), `/auth/logout` удаляет эту сессию, смена пароля удаляет все сессии пользователя, кроме новой для текущего браузера.
+- **Access-токен** — JWT (`JWT_ALGORITHM`, по умолчанию HS256), подписанный `JWT_SECRET`, с `sub`, `role`, `iat`, `exp`, `jti`, `iss`, `aud`; живёт `ACCESS_TOKEN_MINUTES` (15 мин). При `ENVIRONMENT=production` без `JWT_SECRET` backend не стартует; в разработке без него берётся случайный секрет процесса (входы сбрасываются при перезапуске). Docker Compose требует секрет всегда.
+- **Refresh-токен** — случайная строка в cookie `refresh_token` (`HttpOnly; SameSite=Strict; Path=/api/v1/auth`, `Secure` по `COOKIE_SECURE`), живёт `REFRESH_TOKEN_DAYS` (7 дней). В `refresh_tokens` хранится только SHA-256. Каждый `/auth/refresh` отзывает токен и выдаёт новый в той же семье (`family_id`); повторно пришедший отозванный токен отзывает всю семью. Отозванные строки хранятся до истечения срока, чтобы повтор можно было распознать.
+- **Перебор паролей**: после `LOGIN_MAX_ATTEMPTS` (5) неудач подряд аккаунт блокируется на `LOGIN_LOCK_MINUTES` (15 мин) — `423`; счётчик и `locked_until` в таблице `users`. Плюс лимит `AUTH_RATE_LIMIT_PER_MINUTE` (20) запросов в минуту с одного IP на все `/auth/*` — `429`; этот счётчик в памяти процесса (TODO: Redis для нескольких экземпляров). За reverse proxy запускайте uvicorn с `--proxy-headers --forwarded-allow-ips=<адрес прокси>`, иначе все клиенты будут с одного IP.
 - **CORS** с `allow_credentials=True` и списком адресов из `CORS_ORIGINS` (по умолчанию `http://localhost:3000`): фронтенд шлёт запросы `/auth/*` с `credentials: 'include'`. Значение `*` с cookie браузеры не принимают, поэтому backend с ним не стартует.
 - **Аналитика регистраций**: необязательные поля профиля (согласие, год рождения, город, источник, язык, UTM-метки, домен реферера, тип устройства) — см. [docs/API.md](../docs/API.md#авторизация). Год рождения и город хранятся только при `analytics_consent=true` (ограничение `ck_users_demographics_consent`).
-- **Роль и признак удаления** берутся из БД при каждом запросе, а не из токена: смена роли или удаление пользователя действуют сразу.
-- **Перебор паролей**: после 5 неудачных входов (или неверных текущих паролей при смене пароля) за 15 минут с одного адреса для одного email вход блокируется (`429` + `Retry-After`) до конца окна. Счётчик хранится в памяти процесса: он обнуляется при перезапуске backend, а при нескольких процессах (`uvicorn --workers N`) у каждого свой. Для учебного проекта этого достаточно; в продакшене счётчик стоит вынести в Redis или БД.
-- При регистрации роль всегда `parishioner`, поле `role` в запросе игнорируется. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
+- **Роль и признак удаления** берутся из БД при каждом запросе (`role` в токене — только для клиента): смена роли или удаление пользователя действуют сразу.
+- При регистрации роль всегда `parishioner`; лишние поля (`role`, `is_deleted`, ...) — `422`. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
+- **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся.
 
-Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
+Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/06_auth_accounts.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
 
-Защита эндпоинта по ролям:
+Защита эндпоинтов:
 ```python
-from ..security import get_current_user, require_roles
+from ..core.security import get_optional_user, require_role
 
-@router.patch("/{order_id}")
-def update(order_id: uuid.UUID, user: User = Depends(require_roles("priest", "admin"))): ...
+@router.patch("/{order_id}/status")
+def change(order_id: uuid.UUID, user: User = Depends(require_role("admin", "priest"))): ...
+
+@router.post("")
+def create(..., user: User | None = Depends(get_optional_user)): ...  # гость -> None
 ```
-Без токена или с недействительным токеном — `401`, с неподходящей ролью — `403`.
+Без токена или с недействительным токеном — `401`, с неподходящей ролью — `403`. `get_optional_user` пропускает запрос без токена, но присланный плохой токен — тоже `401`.
 
-Первого администратора назначают в БД:
+Администратор создаётся только командой на сервере (через API — никогда); пароль спрашивается дважды через `getpass`:
 ```bash
-docker compose exec postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
+python -m backend.app.create_admin --email admin@example.com --username admin
+docker compose exec backend_api python -m backend.app.create_admin --email admin@example.com --username admin
 ```
 
 ## ИИ-консультант: провайдеры
