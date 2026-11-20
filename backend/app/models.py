@@ -66,9 +66,14 @@ class ShopOrder(Base):
     """A checked-out cart from the church shop. Declared in docs/church_db_init.sql; also created on startup."""
 
     __tablename__ = "shop_orders"
-    __table_args__ = (CheckConstraint("total >= 0", name="ck_shop_orders_total_non_negative"),)
+    __table_args__ = (
+        CheckConstraint("total >= 0", name="ck_shop_orders_total_non_negative"),
+        Index("idx_shop_orders_user", "user_id"),
+    )
 
     order_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # The buyer when logged in; guest orders leave it empty.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
     customer_name: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(20), default="accepted")
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -122,11 +127,12 @@ class Donation(Base):
         CheckConstraint("amount > 0", name="ck_donations_amount_positive"),
         CheckConstraint(f"target_fund IN {FUND_CODES}", name="ck_donations_target_fund"),
         CheckConstraint(f"payment_status IN {PAYMENT_STATUSES}", name="ck_donations_payment_status"),
+        Index("idx_donations_user", "user_id"),
     )
 
     donation_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    # The real table has a foreign key to users; guest donations leave it empty.
-    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    # The donor when logged in; guest donations leave it empty.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default=CURRENCY)
     target_fund: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -166,11 +172,15 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_utcnow)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Brute-force protection: failures in a row, and the account is locked until locked_until.
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     analytics_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     birth_year: Mapped[int | None] = mapped_column(SmallInteger)
     city: Mapped[str | None] = mapped_column(String(80))
     acquisition_source: Mapped[str | None] = mapped_column(String(20))
-    preferred_language: Mapped[str | None] = mapped_column(String(2))
+    preferred_language: Mapped[str | None] = mapped_column(String(5), default="ru", server_default="ru")
     utm_source: Mapped[str | None] = mapped_column(String(100))
     utm_medium: Mapped[str | None] = mapped_column(String(100))
     utm_campaign: Mapped[str | None] = mapped_column(String(100))
@@ -183,13 +193,24 @@ Index("uq_users_username_lower", func.lower(User.username), unique=True)
 
 
 class RefreshToken(Base):
-    """A login session behind the HttpOnly refresh cookie. Only a SHA-256 of the token is stored;
-    logout or a password change deletes the row, which revokes the cookie."""
+    """One refresh token behind the HttpOnly cookie. Only a SHA-256 of the token is stored.
+
+    Every /refresh revokes the presented token and issues a new one in the same family. A revoked token
+    that comes back means it was copied: the whole family (every device of that login) is revoked.
+    Revoked rows are kept until they expire, so that such a reuse can still be recognised.
+    """
 
     __tablename__ = "refresh_tokens"
-    __table_args__ = (Index("idx_refresh_tokens_user", "user_id"),)
+    __table_args__ = (
+        Index("idx_refresh_tokens_user", "user_id"),
+        Index("uq_refresh_tokens_hash", "token_hash", unique=True),
+    )
 
-    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    token_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    family_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    user_agent: Mapped[str | None] = mapped_column(String(200))
