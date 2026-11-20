@@ -75,6 +75,9 @@ class ShopOrder(Base):
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     lines: Mapped[list["ShopOrderLine"]] = relationship(back_populates="order", cascade="all, delete-orphan")
+    events: Mapped[list["ShopOrderEvent"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="ShopOrderEvent.created_at"
+    )
 
 
 class ShopOrderLine(Base):
@@ -93,6 +96,22 @@ class ShopOrderLine(Base):
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 
     order: Mapped[ShopOrder] = relationship(back_populates="lines")
+
+
+class ShopOrderEvent(Base):
+    """One step of an order's status history; the first event (accepted) is written together with the order."""
+
+    __tablename__ = "shop_order_events"
+    __table_args__ = (Index("idx_order_events_order", "order_id"),)
+
+    event_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shop_orders.order_id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(200))
+    # Set in Python, not by the server: every event of one transaction gets its own, increasing timestamp.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    order: Mapped[ShopOrder] = relationship(back_populates="events")
 
 
 class Donation(Base):

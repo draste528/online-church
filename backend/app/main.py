@@ -89,6 +89,7 @@ app.add_middleware(RequestLoggingMiddleware)
 RU_MESSAGES = {
     "missing": "Обязательное поле.",
     "literal_error": "Недопустимое значение.",
+    "enum": "Недопустимое значение.",
     "string_type": "Ожидается строка.",
     "string_too_short": "Слишком короткое значение.",
     "string_too_long": "Слишком длинное значение.",
