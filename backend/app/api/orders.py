@@ -14,8 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from ..core.security import get_optional_user, require_role
 from ..db import get_db
-from ..models import Item, ShopOrder, ShopOrderEvent, ShopOrderLine
+from ..models import Item, ShopOrder, ShopOrderEvent, ShopOrderLine, User
 
 router = APIRouter(prefix="/api/v1/orders", tags=["Shop"])
 log = logging.getLogger(__name__)
@@ -119,8 +120,9 @@ def _load_order(db: Session, order_id: uuid.UUID, for_update: bool = False) -> S
 
 
 @router.post("", response_model=OrderOut, status_code=201)
-def create_order(order: OrderIn, db: Session = Depends(get_db)):
-    """Check the cart against stock, save the order and decrease stock, all in one transaction."""
+def create_order(order: OrderIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
+    """Check the cart against stock, save the order and decrease stock, all in one transaction.
+    Guests may order; with a Bearer token the order is linked to the user."""
     quantities: dict[uuid.UUID, int] = {}
     for line in order.lines:  # merge duplicate lines
         quantities[line.item_id] = quantities.get(line.item_id, 0) + line.quantity
@@ -139,7 +141,12 @@ def create_order(order: OrderIn, db: Session = Depends(get_db)):
         if not item.is_available or quantity > item.stock_quantity:
             raise HTTPException(status_code=409, detail=f"Not enough stock: {item_id}")
 
-    new_order = ShopOrder(customer_name=order.customer_name, status=OrderStatus.ACCEPTED, total=Decimal("0"))
+    new_order = ShopOrder(
+        user_id=user.user_id if user else None,
+        customer_name=order.customer_name,
+        status=OrderStatus.ACCEPTED,
+        total=Decimal("0"),
+    )
     for item_id, quantity in quantities.items():
         item = items[item_id]
         line_total = item.price * quantity
@@ -157,7 +164,13 @@ def create_order(order: OrderIn, db: Session = Depends(get_db)):
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
-    log.info("Order created: id=%s lines=%d total=%s", new_order.order_id, len(new_order.lines), new_order.total)
+    log.info(
+        "Order created: id=%s lines=%d total=%s user=%s",
+        new_order.order_id,
+        len(new_order.lines),
+        new_order.total,
+        new_order.user_id or "-",
+    )
     return new_order
 
 
@@ -167,10 +180,15 @@ def get_order(order_id: uuid.UUID, db: Session = Depends(get_db)):
     return _details(_load_order(db, order_id))
 
 
-# TODO: restrict to admin/priest role after JWT (SCRUM-10).
 @router.patch("/{order_id}/status", response_model=OrderDetailsOut)
-def change_order_status(order_id: uuid.UUID, change: StatusChangeIn, db: Session = Depends(get_db)):
-    """Move the order to the next status. Cancelling returns its items to stock in the same transaction."""
+def change_order_status(
+    order_id: uuid.UUID,
+    change: StatusChangeIn,
+    db: Session = Depends(get_db),
+    staff: User = Depends(require_role("admin", "priest")),
+):
+    """Admin or priest only. Move the order to the next status; cancelling returns its items to stock
+    in the same transaction."""
     # The row lock serialises concurrent changes: two cancels cannot both return the stock.
     order = _load_order(db, order_id, for_update=True)
     current = OrderStatus(order.status)
@@ -194,5 +212,5 @@ def change_order_status(order_id: uuid.UUID, change: StatusChangeIn, db: Session
     order.status = change.status
     order.events.append(ShopOrderEvent(status=change.status, note=change.note))
     db.commit()
-    log.info("Order status changed: id=%s %s -> %s", order_id, current, change.status)
+    log.info("Order status changed: id=%s %s -> %s by user=%s", order_id, current, change.status, staff.user_id)
     return _details(order)

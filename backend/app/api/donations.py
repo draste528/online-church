@@ -17,8 +17,9 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..core.security import get_optional_user
 from ..db import get_db
-from ..models import CURRENCY, FUND_CODES, Donation
+from ..models import CURRENCY, FUND_CODES, Donation, User
 
 router = APIRouter(prefix="/api/v1/donations", tags=["Donations"])
 log = logging.getLogger(__name__)
@@ -113,8 +114,11 @@ def generate_transaction_reference() -> str:
 
 
 @router.post("", response_model=DonationOut, status_code=201)
-def create_donation(payload: DonationIn, db: Session = Depends(get_db)):
-    """Accept a (fake) card payment and record the donation as completed."""
+def create_donation(
+    payload: DonationIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)
+):
+    """Accept a (fake) card payment and record the donation as completed.
+    Guests may donate; with a Bearer token the donation is linked to the user."""
     last4 = payload.card_number[-4:]
     # 1 US dollar = 1 block of the Minecraft cathedral (see docs/API.md).
     blocks = int(payload.amount) if payload.target_fund == "minecraft_church" else 0
@@ -122,6 +126,7 @@ def create_donation(payload: DonationIn, db: Session = Depends(get_db)):
     try:
         for attempt in range(1, MAX_REFERENCE_ATTEMPTS + 1):
             donation = Donation(
+                user_id=user.user_id if user else None,
                 amount=payload.amount,
                 currency=CURRENCY,
                 target_fund=payload.target_fund,
