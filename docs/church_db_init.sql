@@ -1,6 +1,7 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- DROP EXISTING TABLES
+DROP TABLE IF EXISTS shop_order_events CASCADE;
 DROP TABLE IF EXISTS shop_order_lines CASCADE;
 DROP TABLE IF EXISTS shop_orders CASCADE;
 DROP TABLE IF EXISTS messages CASCADE;
@@ -82,6 +83,16 @@ CREATE TABLE IF NOT EXISTS shop_order_lines (
     line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
 );
 
+-- (shop_order_events) Status history of a shop order; the first event (accepted) is written with the order.
+-- Flow: accepted -> assembling -> ready -> completed; cancelled only from accepted or assembling (returns stock)
+CREATE TABLE IF NOT EXISTS shop_order_events (
+    event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id UUID NOT NULL REFERENCES shop_orders(order_id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL,
+    note VARCHAR(200),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
 -- (treby_orders) Orthodox prayer notes (for health, repose, sorokoust)
 CREATE TABLE IF NOT EXISTS treby_orders (
     order_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -145,4 +156,5 @@ CREATE INDEX IF NOT EXISTS idx_treby_user_status ON treby_orders(user_id, status
 CREATE INDEX IF NOT EXISTS idx_donations_target_fund ON donations(target_fund);
 CREATE INDEX IF NOT EXISTS idx_appointments_priest_date ON appointments(priest_id, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_order_lines_order ON shop_order_lines(order_id);
+CREATE INDEX IF NOT EXISTS idx_order_events_order ON shop_order_events(order_id);
 CREATE INDEX IF NOT EXISTS idx_messages_chat_sent_at ON messages(chat_id, sent_at);
