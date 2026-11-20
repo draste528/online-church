@@ -5,8 +5,6 @@ PATCH /api/v1/orders/{id}/status  -> 200 / 404 / 409 (forbidden transition) / 42
 
 Flow: accepted -> assembling -> ready -> completed; "cancelled" only from accepted/assembling; cancel returns stock.
 
-TODO(SCRUM-27): the endpoints are not on `dev` yet, so the whole module is marked xfail. Delete the single
-`pytest.mark.xfail(...)` entry in `pytestmark` below as soon as SCRUM-27 is merged.
 """
 import uuid
 
@@ -18,11 +16,8 @@ from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import Item
 
-pytestmark = [
-    # SQLite has no native Decimal type; the warning is expected and harmless here.
-    pytest.mark.filterwarnings("ignore:Dialect sqlite"),
-    pytest.mark.xfail(reason="SCRUM-27"),
-]
+# SQLite has no native Decimal type; the warning is expected and harmless here.
+pytestmark = pytest.mark.filterwarnings("ignore:Dialect sqlite")
 
 client = TestClient(app)
 
