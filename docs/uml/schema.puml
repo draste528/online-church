@@ -1,0 +1,45 @@
+@startuml
+title CyberChurch — упрощённая логическая ER-схема
+hide circle
+skinparam linetype ortho
+entity "users" as users {
+  * user_id : UUID <<PK>>
+  --
+  email : text
+  username : text
+  role : text
+}
+entity "refresh_tokens" as tokens {
+  * token_id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+}
+entity "items" as items {
+  * item_id : UUID <<PK>>
+  --
+  title : text
+  price : numeric
+}
+entity "shop_orders" as orders {
+  * order_id : UUID <<PK>>
+  --
+  status : text
+  total : numeric
+}
+entity "shop_order_lines" as lines {
+  * line_id : UUID <<PK>>
+  --
+  order_id : UUID <<FK>>
+  item_id : UUID <<FK>>
+}
+entity "donations" as donations {
+  * donation_id : UUID <<PK>>
+  --
+  user_id : UUID
+  amount : numeric
+}
+users ||--o{ tokens
+users |o--o{ donations
+orders ||--o{ lines
+items ||--o{ lines
+@enduml
