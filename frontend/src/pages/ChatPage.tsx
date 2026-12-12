@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError, sendChatMessage, type ChatTurn } from '../api';
 import { useI18n } from '../i18n';
 import { describeApiError } from '../utils/errors';
@@ -124,7 +125,7 @@ export const ChatPage: React.FC = () => {
   return (
     <div className="container narrow">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 className="page-title">{t.title}</h1>
+        <div><h1 className="page-title">{t.title}</h1><Link className="btn btn-secondary btn-sm" to="/group-chat">Общий чат прихода</Link></div>
         {messages.length > 0 && (
           <button
             type="button"
