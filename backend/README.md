@@ -16,7 +16,7 @@ REST API серверной части сервиса «Онлайн-Церко�
 
 ## Запуск
 ```bash
-docker compose up --build        # из корня репозитория
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build        # из корня репозитория
 # API:     http://localhost:8080
 # Swagger: http://localhost:8080/docs
 ```
@@ -41,7 +41,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - **Перебор паролей**: после 5 неудачных входов (или неверных текущих паролей при смене пароля) за 15 минут с одного адреса для одного email вход блокируется (`429` + `Retry-After`) до конца окна. Счётчик хранится в памяти процесса: он обнуляется при перезапуске backend, а при нескольких процессах (`uvicorn --workers N`) у каждого свой. Для учебного проекта этого достаточно; в продакшене счётчик стоит вынести в Redis или БД.
 - При регистрации роль всегда `parishioner`, поле `role` в запросе игнорируется. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 
-Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
+Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
 
 Защита эндпоинта по ролям:
 ```python
@@ -54,7 +54,7 @@ def update(order_id: uuid.UUID, user: User = Depends(require_roles("priest", "ad
 
 Первого администратора назначают в БД:
 ```bash
-docker compose exec postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
 ```
 
 ## ИИ-консультант: провайдеры
