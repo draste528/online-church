@@ -1,5 +1,10 @@
 # Online Church — Backend
 
+**Быстрый старт:** клонируйте весь репозиторий и запустите `docker compose up --build -d` из его корня. Проверьте `http://localhost:8080/health` и Swagger UI `http://localhost:8080/docs`. Backend требует секрет `JWT_SECRET`, подробности — в [инструкции развёртывания](../docs/deployment.md).
+
+**Где узнать больше:** [оглавление документации](../docs/README.md), [OpenAPI](../api/README.md), [стек](../docs/adr/ADR-0001-technology-stack.md), [база данных](../docs/database.md), [правила участия](../CONTRIBUTING.md).
+
+
 REST API серверной части сервиса «Онлайн-Церковь» (православный приход): церковная лавка, подача записок (треб), пожертвования, запись к священнику и ИИ-консультант.
 
 ## Описание проекта
