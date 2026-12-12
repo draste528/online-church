@@ -6,7 +6,7 @@
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Pydantic v2 (порт 8080)
 - **Analytics:** Python, FastAPI, pandas (порт 8000)
 - **Frontend:** TypeScript + React (Vite, порт 3000)
-- **База данных:** PostgreSQL 16 (в docker compose); без Postgres backend использует локальный файл SQLite
+- **База данных:** PostgreSQL 16 (в docker compose --env-file deploy/.env -f deploy/docker-compose.yml); без Postgres backend использует локальный файл SQLite
 
 ## Команда проекта
 - **Костя** — Team Lead (Архитектура, ревью, AI-интеграция)
@@ -21,12 +21,12 @@
 
 ## Запуск
 
-### Всё сразу (docker compose)
-Сначала задайте секрет для токенов входа — без него backend не запустится (`docker compose` сообщит об ошибке):
+### Всё сразу (docker compose --env-file deploy/.env -f deploy/docker-compose.yml)
+Сначала задайте секрет для токенов входа — без него backend не запустится (`docker compose --env-file deploy/.env -f deploy/docker-compose.yml` сообщит об ошибке):
 ```bash
-cp .env.example .env
-python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> .env
-docker compose up --build
+cp deploy/.env.example deploy/.env
+python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> deploy/.env
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
 ```
 | Сервис | Адрес |
 |---|---|
@@ -37,7 +37,7 @@ docker compose up --build
 
 Демо-пожертвования для статистики (`analytics/sql/03_seed_demo_donations.sql`) загружаются при **первом** старте пустой базы. Если том с базой уже существует, загрузите их вручную (команду можно запускать повторно, дубликатов не будет):
 ```bash
-docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/03_seed_demo_donations.sql
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/03_seed_demo_donations.sql
 ```
 
 ### Если база уже существует (пожертвования теперь в долларах)
@@ -45,11 +45,11 @@ docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh < analyti
 
 1. Начать с чистой базы (потеряются все данные, демо-пожертвования загрузятся заново в долларах):
 ```bash
-docker compose down -v && docker compose up --build
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v && docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
 ```
 2. Сохранить данные и пересчитать только метку валюты (суммы останутся прежними, это просто «доллары»):
 ```bash
-docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE donations SET currency='USD' WHERE currency='RUB';"
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec -T postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE donations SET currency='USD' WHERE currency='RUB';"
 ```
 Таблицы лавки (`shop_orders`, `shop_order_lines`) backend создаёт сам при старте; в совсем новой базе их создаёт `docs/church_db_init.sql`. Если том с базой старый, а каталог `items` пуст, демо-товары добавятся автоматически.
 
@@ -58,19 +58,19 @@ docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh -c "UPDAT
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt -r analytics/requirements.txt
 export JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
 .venv/bin/uvicorn backend.app.main:app --port 8080          # без DATABASE_URL создаёт backend/church_dev.db (SQLite)
-PYTHONPATH=. .venv/bin/uvicorn analytics.src.api.main:app --port 8000   # нужен PostgreSQL: docker compose up postgres_dwh, POSTGRES_HOST=localhost
+PYTHONPATH=. .venv/bin/uvicorn analytics.src.api.main:app --port 8000   # нужен PostgreSQL: docker compose --env-file deploy/.env -f deploy/docker-compose.yml up postgres_dwh, POSTGRES_HOST=localhost
 cd frontend && npm install && npm run dev                    # http://localhost:3000
 ```
 
 ### Переменные окружения
-Шаблоны: [.env.example](.env.example) (backend, analytics, docker compose) и [frontend/.env.example](frontend/.env.example). Реальные `.env` в git не попадают.
+Шаблоны: [deploy/.env.example](deploy/.env.example) (backend, analytics, docker compose --env-file deploy/.env -f deploy/docker-compose.yml) и [frontend/.env.example](frontend/.env.example). Реальные `.env` в git не попадают.
 
 | Переменная | Где | По умолчанию | Назначение |
 |---|---|---|---|
 | `CHAT_PROVIDER` | backend | `openrouter` | какой ИИ-сервис отвечает в чате: `openrouter` или `hive` |
 | `OPENROUTER_API_KEY` | backend | пусто | ключ ИИ-консультанта; без ключа выбранного провайдера чат работает в демо-режиме |
 | `OPENROUTER_MODEL` | backend | `deepseek/deepseek-chat` | модель OpenRouter (можно несколько через запятую: следующая используется при перегрузке) |
-| `HIVE_API_KEY` / `HIVE_MODEL` | backend | пусто / `deepseek-ai/deepseek-v4.1-flash` | The Hive (при `CHAT_PROVIDER=hive`); остальные `HIVE_*` см. в [.env.example](.env.example) |
+| `HIVE_API_KEY` / `HIVE_MODEL` | backend | пусто / `deepseek-ai/deepseek-v4.1-flash` | The Hive (при `CHAT_PROVIDER=hive`); остальные `HIVE_*` см. в [deploy/.env.example](deploy/.env.example) |
 | `SEED_ON_STARTUP` | backend | `true` | заполнить пустой каталог лавки демо-товарами при старте |
 | `JWT_SECRET` | backend | **нет, обязательна** | секрет подписи токенов входа, не короче 32 символов; без него backend не стартует |
 | `JWT_EXPIRE_MINUTES` | backend | `60` | срок жизни токена входа в минутах |
@@ -88,9 +88,9 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 
 ### Логи
 ```bash
-docker compose logs -f backend_api analytics_api          # потоком
-docker compose logs --tail 100 backend_api                # последние строки
-LOG_LEVEL=DEBUG docker compose up -d backend_api          # подробнее (в том числе вызовы OpenRouter / The Hive)
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml logs -f backend_api analytics_api          # потоком
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml logs --tail 100 backend_api                # последние строки
+LOG_LEVEL=DEBUG docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d backend_api          # подробнее (в том числе вызовы OpenRouter / The Hive)
 ```
 Формат строки: `время уровень модуль [request-id] сообщение`. Каждый запрос пишет одну строку `GET /path -> 200 in 3.1 ms`, а ответ содержит заголовок `X-Request-ID` с тем же идентификатором, по нему легко найти все строки одного запроса. При старте backend и analytics печатают версию, режим чата, источник настроек и доступность БД. В логи никогда не попадают ключи ИИ-сервисов, номера карт, CVC и тексты сообщений пользователей (только их длина).
 
