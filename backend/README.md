@@ -58,7 +58,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec postgres
 ```
 
 ## ИИ-консультант: провайдеры
-`CHAT_PROVIDER=openrouter` (по умолчанию) или `hive`. У обоих одинаковые формат ответа, перебор моделей из списка (`OPENROUTER_MODEL` / `HIVE_MODEL`, через запятую) и тексты ошибок; различается только запрос к сервису (`app/api/chat.py`, `app/services/hive.py`). Без ключа выбранного провайдера чат работает в демо-режиме. Переменные описаны в [.env.example](../.env.example) и [docs/API.md](../docs/API.md).
+`CHAT_PROVIDER=openrouter` (по умолчанию) или `hive`. У обоих одинаковые формат ответа, перебор моделей из списка (`OPENROUTER_MODEL` / `HIVE_MODEL`, через запятую) и тексты ошибок; различается только запрос к сервису (`app/api/chat.py`, `app/services/hive.py`). Без ключа выбранного провайдера чат работает в демо-режиме. Переменные описаны в [deploy/.env.example](../deploy/.env.example) и [docs/API.md](../docs/API.md).
 
 ## Роли пользователей и варианты использования
 | Роль | Действия в системе |
