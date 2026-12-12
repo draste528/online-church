@@ -34,6 +34,7 @@ MATRIX = [
     ("GET", "/api/v1/items", None, EVERYONE),
     ("GET", "/api/v1/items/categories", None, EVERYONE),
     ("GET", "/api/v1/items/{id}", None, EVERYONE),
+    ("GET", "/api/v1/search", None, EVERYONE),  # without q it answers 422: it got past the access check
     ("POST", "/api/v1/orders", {}, EVERYONE),
     ("POST", "/api/v1/donations", {}, EVERYONE),
     ("POST", "/api/v1/chats/messages", {}, EVERYONE),
