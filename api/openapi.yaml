@@ -1,0 +1,22 @@
+openapi: 3.1.0
+info:
+  title: CyberChurch API
+  version: 1.1.0
+  description: >-
+    Временный минимальный контракт. Для полного соответствия работающему FastAPI
+    необходимо запустить python api/export_openapi.py и включить результат в PR.
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health Check
+      responses:
+        '200':
+          description: Сервер доступен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: online-church-backend }
