@@ -5,11 +5,12 @@
 """
 import json
 import os
+import secrets
 from pathlib import Path
 
 import yaml
 
-os.environ.setdefault("JWT_SECRET", "documentation-only-not-for-production-1234567890")
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 from backend.app.main import app  # noqa: E402
 
 destination = Path(__file__).with_name("openapi.yaml")
