@@ -6,7 +6,7 @@
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Pydantic v2 (порт 8080)
 - **Analytics:** Python, FastAPI, pandas (порт 8000)
 - **Frontend:** TypeScript + React (Vite, порт 3000)
-- **База данных:** PostgreSQL 16 (в docker compose --env-file deploy/.env -f deploy/docker-compose.yml); без Postgres backend использует локальный файл SQLite
+- **База данных:** PostgreSQL 16 (в Docker Compose); без Postgres backend использует локальный файл SQLite
 
 ## Команда проекта
 - **Костя** — Team Lead (Архитектура, ревью, AI-интеграция)
@@ -21,8 +21,8 @@
 
 ## Запуск
 
-### Всё сразу (docker compose --env-file deploy/.env -f deploy/docker-compose.yml)
-Сначала задайте секрет для токенов входа — без него backend не запустится (`docker compose --env-file deploy/.env -f deploy/docker-compose.yml` сообщит об ошибке):
+### Всё сразу (Docker Compose)
+Сначала задайте секрет для токенов входа — без него backend не запустится (Docker Compose сообщит об ошибке):
 ```bash
 cp deploy/.env.example deploy/.env
 python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> deploy/.env
@@ -63,7 +63,7 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 ```
 
 ### Переменные окружения
-Шаблоны: [deploy/.env.example](deploy/.env.example) (backend, analytics, docker compose --env-file deploy/.env -f deploy/docker-compose.yml) и [frontend/.env.example](frontend/.env.example). Реальные `.env` в git не попадают.
+Шаблоны: [deploy/.env.example](deploy/.env.example) (backend, analytics, Docker Compose) и [frontend/.env.example](frontend/.env.example). Реальные `.env` в git не попадают.
 
 | Переменная | Где | По умолчанию | Назначение |
 |---|---|---|---|
