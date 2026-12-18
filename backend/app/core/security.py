@@ -50,16 +50,13 @@ from ..models import RefreshToken, User
 
 TOKEN_ISSUER = "online-church"
 TOKEN_AUDIENCE = "online-church-web"
+EMAIL_TOKEN_AUDIENCE = "online-church-email"  # a link from a letter is not an access token, and vice versa
+EMAIL_TOKEN_LIFETIME = timedelta(hours=24)
 COMMON_PASSWORDS_FILE = Path(__file__).resolve().parents[1] / "data" / "common_passwords.txt"
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def as_utc(value: datetime) -> datetime:
-    """SQLite returns naive datetimes; they are UTC."""
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 # --- passwords ---------------------------------------------------------------------------------------
@@ -162,16 +159,39 @@ def decode_access_token(token: str) -> uuid.UUID:
         raise _unauthorized("Недействительный токен.") from None
 
 
+# --- email verification ------------------------------------------------------------------------------
+
+
+def create_email_token(user_id: uuid.UUID) -> str:
+    """The signed token of the verification link. Nothing is stored: opening the link twice changes nothing."""
+    # shortcut: not tied to the address, add an email claim when users can change their email.
+    now = utcnow()
+    claims = {"sub": str(user_id), "iat": now, "exp": now + EMAIL_TOKEN_LIFETIME,
+              "iss": TOKEN_ISSUER, "aud": EMAIL_TOKEN_AUDIENCE}
+    return jwt.encode(claims, jwt_secret(), algorithm=jwt_algorithm())
+
+
+def decode_email_token(token: str) -> uuid.UUID | None:
+    """The user id of a valid link, None for a forged or expired one."""
+    try:
+        claims = jwt.decode(
+            token,
+            jwt_secret(),
+            algorithms=[jwt_algorithm()],
+            audience=EMAIL_TOKEN_AUDIENCE,
+            issuer=TOKEN_ISSUER,
+            options={"require": ["exp", "sub", "iss", "aud"]},
+        )
+        return uuid.UUID(claims["sub"])
+    except (jwt.PyJWTError, ValueError):
+        return None
+
+
 # --- refresh tokens (HttpOnly cookie) ----------------------------------------------------------------
 
 REFRESH_COOKIE = "refresh_token"
 REFRESH_COOKIE_PATH = "/api/v1/auth"  # the browser sends it only to the auth endpoints
 USER_AGENT_MAX_LENGTH = 200
-
-
-# Bulk statements skip the in-Python sync of loaded objects: SQLite hands back naive datetimes that cannot
-# be compared with aware ones, and the callers never read the affected rows again in the same session.
-NO_SYNC = {"synchronize_session": False}
 
 
 def _digest(token: str) -> str:
@@ -193,7 +213,6 @@ def issue_refresh_token(
     # Housekeeping instead of a scheduled job. Revoked rows stay until they expire: reuse detection needs them.
     db.execute(
         delete(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.expires_at <= now),
-        execution_options=NO_SYNC,
     )
     db.add(
         RefreshToken(
@@ -234,7 +253,6 @@ def revoke_family(db: Session, family_id: uuid.UUID) -> None:
         update(RefreshToken)
         .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=utcnow()),
-        execution_options=NO_SYNC,
     )
 
 
@@ -245,7 +263,6 @@ def claim_refresh_token(db: Session, row: RefreshToken) -> bool:
         update(RefreshToken)
         .where(RefreshToken.token_id == row.token_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=utcnow()),
-        execution_options=NO_SYNC,
     )
     return result.rowcount == 1
 
@@ -256,7 +273,6 @@ def revoke_user_sessions(db: Session, user_id: uuid.UUID) -> None:
         update(RefreshToken)
         .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=utcnow()),
-        execution_options=NO_SYNC,
     )
 
 
@@ -309,7 +325,7 @@ def lock_seconds_left(user: User, now: datetime) -> int:
     """Seconds until a locked account opens again; 0 when it is not locked."""
     if user.locked_until is None:
         return 0
-    return max(0, math.ceil((as_utc(user.locked_until) - now).total_seconds()))
+    return max(0, math.ceil((user.locked_until - now).total_seconds()))
 
 
 def locked_error(seconds: int) -> HTTPException:
@@ -362,6 +378,7 @@ class RateLimiter:
 
 
 auth_rate_limiter = RateLimiter()
+verification_rate_limiter = RateLimiter()  # letters per user
 
 
 def auth_rate_limit(request: Request) -> None:

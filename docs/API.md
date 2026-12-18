@@ -47,6 +47,8 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 | Метод и путь | Доступ | Успех | Ошибки |
 |---|---|---|---|
 | POST `/auth/register` | гость | `201` профиль | `409` занято, `422` поля, `429` |
+| POST `/auth/verify-email` | гость | `204` | `400` ссылка недействительна, `429` |
+| POST `/auth/resend-verification` | access | `204` | `401`, `429` |
 | POST `/auth/login` | гость | `200` токен + cookie | `401` неверно, `423` блокировка, `422`, `429` |
 | POST `/auth/refresh` | cookie | `200` токен + новая cookie | `401` (cookie удаляется), `429` |
 | POST `/auth/logout` | cookie | `204` | `429` |
@@ -68,7 +70,7 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 // Response 201 — тот же профиль, что /auth/me (user_id, username, email, role и поля профиля)
 {
   "user_id": "3f2b...", "username": "olga", "email": "olga@example.com",
-  "first_name": "Ольга", "last_name": "Иванова", "role": "parishioner",
+  "first_name": "Ольга", "last_name": "Иванова", "role": "parishioner", "email_verified": false,
   "analytics_consent": true, "birth_year": 1990, "city": "Минск", "preferred_language": "ru"
 }
 ```
@@ -79,6 +81,15 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 - `birth_year` и `city` сохраняются только при `analytics_consent: true`, иначе записывается `null` (в БД — ограничение `ck_users_demographics_consent`).
 - `referrer_domain` сервер обрезает до домена: без схемы, порта, пути и параметров, в нижнем регистре (`https://WWW.Example.com/a?b` → `www.example.com`); не похожее на домен значение сохраняется как `null`.
 - UTM-метки, `referrer_domain`, `device_type` и `acquisition_source` нужны только аналитике и в профиле не возвращаются.
+
+### POST `/api/v1/auth/verify-email` (Гость)
+```json
+{ "token": "<токен из письма>" }
+```
+После регистрации на почту уходит ссылка `FRONTEND_URL/verify-email#<токен>`, действует 24 часа. Страница берёт токен из адреса после `#` и отправляет сюда. Ответ `204`, повторное открытие ссылки тоже `204`. Поддельный или просроченный токен — `400`. До подтверждения (`email_verified: false` в профиле) работает всё, кроме записи к священнику.
+
+### POST `/api/v1/auth/resend-verification` (любая роль)
+Отправляет письмо ещё раз, не чаще раза в минуту (`429` с `Retry-After`). Ответ `204`; если email уже подтверждён, письмо не отправляется.
 
 ### POST `/api/v1/auth/login`
 ```json
@@ -100,7 +111,7 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 ```json
 {
   "user_id": "3f2b...", "username": "olga", "email": "olga@example.com",
-  "first_name": "Ольга", "last_name": "Иванова", "role": "parishioner",
+  "first_name": "Ольга", "last_name": "Иванова", "role": "parishioner", "email_verified": false,
   "analytics_consent": true, "birth_year": 1990, "city": "Минск", "preferred_language": "ru"
 }
 ```
@@ -239,7 +250,7 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 | `GET /api/v1/appointments/slots` | свободные | свои — все, чужие — свободные | свободные |
 | `POST /api/v1/appointments/slots` | 403 | да | 403 |
 | `DELETE /api/v1/appointments/slots/{slot_id}` | 403 | только свой (чужой — 404) | 403 |
-| `POST /api/v1/appointments` | да | 403 | 403 |
+| `POST /api/v1/appointments` | да, если email подтверждён | 403 | 403 |
 | `GET /api/v1/appointments` | только свои | только назначенные ему | 403 |
 | `PATCH /api/v1/appointments/{appointment_id}` | 403 | только назначенные ему (чужая — 404) | 403 |
 
@@ -252,6 +263,8 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 | `SLOT_TAKEN` | слот уже занят другой записью |
 | `IDEMPOTENCY_KEY_REUSED` | тот же `Idempotency-Key` пришёл с другим телом запроса |
 | `INVALID_TRANSITION` | недопустимая смена статуса |
+
+Запись с неподтверждённым email — `403` с `detail.code = "EMAIL_NOT_VERIFIED"`.
 
 ### GET `/api/v1/priests`
 `[{ "user_id": "...", "first_name": "Иоанн", "last_name": "Петров" }]`

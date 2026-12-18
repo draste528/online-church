@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 from ..core.security import get_optional_user
 from ..db import get_db
 from ..models import CURRENCY, FUND_CODES, Donation, User
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1/donations", tags=["Donations"])
+router = APIRouter(prefix="/api/v1/donations", tags=["Donations"], responses=errors(503))
 log = logging.getLogger(__name__)
 
 MAX_DONATION_AMOUNT = Decimal("5000")
@@ -113,7 +114,7 @@ def generate_transaction_reference() -> str:
     return f"DON-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(6).upper()}"
 
 
-@router.post("", response_model=DonationOut, status_code=201)
+@router.post("", response_model=DonationOut, status_code=201, responses=errors(401))
 def create_donation(
     payload: DonationIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)
 ):

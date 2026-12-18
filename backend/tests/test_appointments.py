@@ -18,7 +18,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from backend.app.api import appointments as module
-from backend.app.core.security import create_access_token
+from backend.app.core.security import create_access_token, hash_password
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import User
@@ -61,10 +61,11 @@ def database():
 
 
 class Person:
-    def __init__(self, engine, role: str, first_name: str = "Иоанн"):
+    def __init__(self, engine, role: str, first_name: str = "Иоанн", verified: bool = True):
         tag = uuid.uuid4().hex
         with Session(engine, expire_on_commit=False) as session:
-            user = User(username=tag, email=f"{tag}@example.com", password_hash="-", role=role, first_name=first_name)
+            user = User(username=tag, email=f"{tag}@example.com", password_hash="-", role=role, first_name=first_name,
+                        email_verified_at=NOW if verified else None)
             session.add(user)
             session.commit()
         self.id = str(user.user_id)
@@ -234,6 +235,14 @@ def test_booking_needs_a_valid_key(priest, olga):
     assert olga.book(priest, key="not-a-uuid").status_code == 422
 
 
+def test_booking_needs_a_verified_email(database, priest):
+    priest.open_slot()
+    newcomer = Person(database, "parishioner", verified=False)
+    res = newcomer.book(priest)
+    assert res.status_code == 403 and res.json()["detail"]["code"] == "EMAIL_NOT_VERIFIED"
+    assert newcomer.call("GET", API).status_code == 200
+
+
 def test_access_by_role(database, priest, olga):
     admin = Person(database, "admin")
     any_id = uuid.uuid4()
@@ -333,6 +342,33 @@ def test_migration_brings_an_old_database_to_the_new_schema(postgres):
 
     assert booking_schema(postgres) == fresh
     assert olga.call("GET", API).json()["total"] == 1
+
+
+def test_account_migrations_keep_old_users_signed_up_and_verified(postgres):
+    """07 and 09 on the schema before BE-006: an old account logs in and may book."""
+    email, password = "old@example.com", "Str0ngPass!"
+    with Session(postgres) as session:
+        session.add(User(username="old", email=email, password_hash=hash_password(password), role="parishioner"))
+        session.commit()
+    with postgres.begin() as conn:
+        for column in ("failed_login_attempts", "locked_until", "last_login_at", "email_verified_at"):
+            conn.execute(text(f"ALTER TABLE users DROP COLUMN {column}"))
+        conn.execute(text("ALTER TABLE shop_orders DROP COLUMN IF EXISTS user_id"))
+        conn.execute(text("DROP TABLE refresh_tokens"))
+        conn.execute(text(
+            "CREATE TABLE refresh_tokens (token_hash VARCHAR(64) PRIMARY KEY, "
+            "user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, "
+            "expires_at TIMESTAMP WITH TIME ZONE NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW())"
+        ))
+
+    for name in ("07_auth_accounts", "09_email_verification") * 2:
+        run_sql(postgres, f"analytics/sql/{name}.sql")
+
+    with TestClient(app, base_url="https://testserver") as browser:
+        token = browser.post("/api/v1/auth/login", json={"email": email, "password": password}).json()["access_token"]
+        profile = browser.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).json()
+        assert profile["email_verified"] is True
+        assert browser.post("/api/v1/auth/refresh").status_code == 200
 
 
 def test_parallel_bookings_on_postgres(postgres):

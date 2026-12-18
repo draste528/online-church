@@ -2,6 +2,12 @@ import type { Messages } from './ru';
 
 export const en: Messages = {
   auth: {
+    "verify_title": "Email confirmation",
+    "verify_ok": "Your email is confirmed. You can now book a meeting with a priest",
+    "verify_failed": "The link is invalid or has expired. Request a new letter in your account",
+    "verify_needed": "Please confirm your email: we have sent you a link. You cannot book a priest without it.",
+    "verify_resend": "Send the letter again",
+    "verify_sent": "The letter has been sent, check your mailbox",
     "no_account": "No account? Register",
     "login": "Sign in",
     "register": "Register",

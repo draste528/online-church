@@ -165,3 +165,18 @@ def cookie_secure() -> bool:
     """COOKIE_SECURE: send the refresh cookie over HTTPS only. Default: false in development (plain
     http://localhost works in every browser), true in production."""
     return _flag("COOKIE_SECURE", is_production())
+
+
+def frontend_url() -> str:
+    """FRONTEND_URL: the address of the site in the links of emails, http://localhost:3000 by default."""
+    return os.getenv("FRONTEND_URL", "").strip().rstrip("/") or "http://localhost:3000"
+
+
+def smtp_host() -> str:
+    """SMTP_HOST: the mail server. Empty = no letters; in development the link goes to the log instead."""
+    return os.getenv("SMTP_HOST", "").strip()
+
+
+def smtp_port() -> int:
+    """SMTP_PORT: 587 by default (STARTTLS); 465 means TLS from the first byte."""
+    return _int_setting("SMTP_PORT", 587, 1, 65535)

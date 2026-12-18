@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
 from sqlalchemy import func, or_, select
@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session
 from ..config import login_lock_minutes, login_max_attempts
 from ..core.security import (
     REFRESH_COOKIE,
-    as_utc,
     auth_rate_limit,
     claim_refresh_token,
     clear_refresh_cookie,
     create_access_token,
+    create_email_token,
+    decode_email_token,
     find_refresh_token,
     get_current_user,
     hash_password,
@@ -35,13 +36,18 @@ from ..core.security import (
     revoke_family,
     revoke_user_sessions,
     utcnow,
+    verification_rate_limiter,
     verify_password,
 )
 from ..db import get_db
 from ..models import User
+from ..services.mail import send_verification_email
+from .responses import errors
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/auth", tags=["Auth"], dependencies=[Depends(auth_rate_limit)])
+router = APIRouter(
+    prefix="/api/v1/auth", tags=["Auth"], dependencies=[Depends(auth_rate_limit)], responses=errors(429, 503)
+)
 
 INVALID_CREDENTIALS = "Неверный email или пароль."
 SESSION_ENDED = "Сессия истекла. Войдите снова."
@@ -150,6 +156,10 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class VerifyEmailIn(BaseModel):
+    token: str = Field(max_length=2048)
+
+
 class ChangePasswordIn(BaseModel):
     current_password: str = Field(max_length=1024)
     new_password: str = Field(max_length=1024)
@@ -164,6 +174,7 @@ class UserOut(BaseModel):
     first_name: str | None
     last_name: str | None
     role: str
+    email_verified: bool
     analytics_consent: bool
     birth_year: int | None
     city: str | None
@@ -231,9 +242,10 @@ def record_failure(db: Session, user: User, now: datetime) -> None:
     db.commit()
 
 
-@router.post("/register", response_model=UserOut, status_code=201)
-def register(payload: RegisterIn, db: Session = Depends(get_db)):
-    """Register a parishioner. Email and username are unique ignoring case. Answers with the /me profile."""
+@router.post("/register", response_model=UserOut, status_code=201, responses=errors(409))
+def register(payload: RegisterIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Register a parishioner. Email and username are unique ignoring case. Answers with the /me profile.
+    A letter with a verification link is sent after the response."""
     taken = db.scalar(
         select(User.user_id).where(
             or_(User.email == payload.email, func.lower(User.username) == payload.username.lower())
@@ -255,10 +267,39 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=409, detail=USER_EXISTS) from None
     log.info("register ok: user=%s", user.user_id)
+    background.add_task(send_verification_email, user.email, create_email_token(user.user_id))
     return user
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/verify-email", status_code=204, responses=errors(400))
+def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
+    """Confirm the address with the token of the emailed link (valid for 24 hours). No access token needed."""
+    user_id = decode_email_token(payload.token)
+    user = db.get(User, user_id) if user_id else None
+    if user is None or user.is_deleted:
+        raise HTTPException(status_code=400, detail="Ссылка недействительна или устарела. Запросите новую.")
+    if not user.email_verified:
+        user.email_verified_at = utcnow()
+        db.commit()
+        log.info("email verified: user=%s", user.user_id)
+
+
+@router.post("/resend-verification", status_code=204, responses=errors(401))
+def resend_verification(background: BackgroundTasks, user: User = Depends(get_current_user)):
+    """Send the verification letter again, at most once a minute. Does nothing for a verified address."""
+    if user.email_verified:
+        return
+    wait = verification_rate_limiter.hit(str(user.user_id), limit=1)
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail="Письмо уже отправлено. Попробуйте через минуту.",
+            headers={"Retry-After": str(wait)},
+        )
+    background.add_task(send_verification_email, user.email, create_email_token(user.user_id))
+
+
+@router.post("/login", response_model=TokenOut, responses=errors(401, 423))
 def login(payload: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     """Exchange email and password for an access token; the refresh token goes to an HttpOnly cookie.
     Wrong email or password: 401. Too many failures in a row: the account is locked (423)."""
@@ -287,7 +328,7 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     return token_reply(user)
 
 
-@router.post("/refresh", response_model=TokenOut)
+@router.post("/refresh", response_model=TokenOut, responses=errors(401))
 def refresh(request: Request, response: Response, refresh_token: RefreshCookie = None, db: Session = Depends(get_db)):
     """A new access token and a new refresh cookie for the current one (rotation). The presented token is
     revoked; presenting a revoked token again means it was stolen: every token of that login is revoked."""
@@ -301,7 +342,7 @@ def refresh(request: Request, response: Response, refresh_token: RefreshCookie =
         log.warning("refresh token reuse: user=%s, all sessions of this login revoked", row.user_id)
         return session_ended()
     user = db.get(User, row.user_id)
-    if as_utc(row.expires_at) <= now or user is None or user.is_deleted:
+    if row.expires_at <= now or user is None or user.is_deleted:
         db.commit()  # keeps the token revoked
         return session_ended()
 
@@ -322,13 +363,13 @@ def logout(response: Response, refresh_token: RefreshCookie = None, db: Session 
     clear_refresh_cookie(response)
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=UserOut, responses=errors(401))
 def me(user: User = Depends(get_current_user)):
     """The profile of the token's owner (any role)."""
     return user
 
 
-@router.patch("/me", response_model=UserOut)
+@router.patch("/me", response_model=UserOut, responses=errors(401))
 def update_me(payload: ProfileIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Change name, city, birth year, language or analytics consent. Withdrawn consent erases birth year and city."""
     changes = payload.model_dump(exclude_unset=True)
@@ -341,7 +382,7 @@ def update_me(payload: ProfileIn, user: User = Depends(get_current_user), db: Se
     return user
 
 
-@router.post("/change-password", status_code=204)
+@router.post("/change-password", status_code=204, responses=errors(401, 423))
 def change_password(
     payload: ChangePasswordIn,
     request: Request,
