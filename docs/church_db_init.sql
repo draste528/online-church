@@ -6,6 +6,7 @@ DROP TABLE IF EXISTS shop_order_lines CASCADE;
 DROP TABLE IF EXISTS shop_orders CASCADE;
 DROP TABLE IF EXISTS messages CASCADE;
 DROP TABLE IF EXISTS chats CASCADE;
+DROP TABLE IF EXISTS appointment_slots CASCADE;
 DROP TABLE IF EXISTS appointments CASCADE;
 DROP TABLE IF EXISTS donations CASCADE;
 DROP TABLE IF EXISTS treby_orders CASCADE;
@@ -140,7 +141,20 @@ CREATE TABLE IF NOT EXISTS appointments (
     appointment_type VARCHAR(30) NOT NULL CHECK(appointment_type IN ('confession', 'pastoral_talk', 'baptism_counseling')),
     status VARCHAR(20) NOT NULL DEFAULT 'requested' CHECK(status IN ('requested', 'approved', 'rejected', 'completed')),
     notes TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    idempotency_key UUID  -- Idempotency-Key of the request that created the row
+);
+-- One active request per priest and time (a rejected one frees the slot); a repeated POST finds its first result
+CREATE UNIQUE INDEX IF NOT EXISTS uq_appointments_active_slot ON appointments(priest_id, scheduled_at) WHERE status <> 'rejected';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_appointments_idempotency ON appointments(parishioner_id, idempotency_key);
+
+-- (appointment_slots) Half-hour slots a priest has opened for booking
+CREATE TABLE IF NOT EXISTS appointment_slots (
+    slot_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    priest_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    scheduled_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_appointment_slots_priest_time UNIQUE (priest_id, scheduled_at)
 );
 
 -- (chats) Communication channels with a priest or AI assistant
