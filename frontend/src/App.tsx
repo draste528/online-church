@@ -9,6 +9,7 @@ import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { ShopPage } from './pages/ShopPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { sessionTracker } from './utils/sessionTracker';
 import { AuthProvider } from './auth/AuthProvider';
@@ -16,7 +17,6 @@ import { RequireAuth } from './auth/RequireAuth';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CabinetPage } from './pages/CabinetPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 const RouteTracker: React.FC = () => {
   const location = useLocation();
@@ -49,8 +49,8 @@ export const App: React.FC = () => (
       <main>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="/cabinet" element={<RequireAuth><CabinetPage /></RequireAuth>} />
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
