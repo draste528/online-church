@@ -1,7 +1,7 @@
 const PASSWORD_MAX_BYTES = 72;
 
 export function usernameIssue(username: string): 'username_rule' | undefined {
-  return /^[\p{L}\p{N}_.-]{3,50}$/u.test(username) ? undefined : 'username_rule';
+  return /^[a-zA-Z0-9_.-]{3,30}$/.test(username) ? undefined : 'username_rule';
 }
 
 export function passwordIssue(password: string, email = '', username = ''): 'password_rule' | 'identity_rule' | undefined {

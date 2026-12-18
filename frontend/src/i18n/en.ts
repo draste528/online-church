@@ -37,7 +37,7 @@ export const en: Messages = {
     "rate": "Too many attempts. Please wait",
     "network": "Request failed. Please try again",
     "mismatch": "Passwords do not match",
-    "username_rule": "3–50 characters: letters, digits, _ . -",
+    "username_rule": "3–30 characters: Latin letters, digits, _ . -",
     "password_rule": "At least 10 characters and no more than 72 UTF-8 bytes; must include a letter and a number",
     "identity_rule": "Password must differ from your email and username",
     "weak": "Weak",
