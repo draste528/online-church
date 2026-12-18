@@ -20,6 +20,27 @@
 - `/frontend` — Клиентская часть приложения
 - `/docs` — Документация, Swagger-схемы, Postman-коллекции
 
+## API и ручная проверка
+Полное описание запросов и ответов: [docs/API.md](docs/API.md). Интерактивная документация (Swagger UI) есть у каждого сервиса: http://localhost:8080/docs (backend) и http://localhost:8000/docs (analytics).
+
+| Группа | Эндпоинты | Статус |
+|---|---|---|
+| Система | `GET /health` (backend и analytics) | реализовано |
+| Лавка | `GET /api/v1/items`, `/items/categories`, `/items/{item_id}`, `POST /api/v1/orders` | реализовано |
+| Пожертвования (демо-оплата) | `POST /api/v1/donations` | реализовано |
+| ИИ-консультант | `POST /api/v1/chats/messages` | реализовано |
+| Аналитика | `GET /api/v1/analytics/summary`, `/funds-distribution`, `/donations/summary`, `GET` и `POST /api/v1/analytics/sessions` | реализовано |
+| Отслеживание заказов | `GET /api/v1/orders/{id}`, `PATCH /api/v1/orders/{id}/status` | в разработке (SCRUM-27) |
+| Авторизация, требы, запись к священнику, админ-запросы лавки | см. `docs/API.md` | запланировано, в коде нет |
+
+### Как проверить API вручную
+1. Запустите проект (`docker compose up --build`, см. «Запуск»).
+2. **Swagger UI:** откройте `/docs`, выберите эндпоинт, нажмите *Try it out* и *Execute*.
+3. **Postman:** *Import* → `docs/postman/online-church.postman_collection.json`. В коллекции переменные `baseUrl` (`http://localhost:8080`) и `analyticsUrl` (`http://localhost:8000`), у каждого запроса есть проверки кода и полей. Запускайте сверху вниз: первый запрос каталога сохраняет id товаров для заказов. Отчёты аналитики доступны только администратору: создайте его (`python -m backend.app.create_admin --email ... --username ...` в контейнере `backend_api`) и впишите `admin_email` и `admin_password` в текущие значения переменных коллекции, не сохраняя пароль в файл.
+4. Результаты прогона записывайте в протокол [docs/manual_api_testing.xlsx](docs/manual_api_testing.xlsx) (47 кейсов: ожидаемый и фактический результат, статус).
+
+Заказы и пожертвования меняют данные (остатки, строки в таблицах). Чистое состояние для повторного прогона: `docker compose down -v && docker compose up --build`. Эндпоинты analytics требуют запущенный PostgreSQL.
+
 ## Запуск
 
 ### Всё сразу (docker compose)
