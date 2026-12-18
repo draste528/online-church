@@ -7,7 +7,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from .api import appointment_analytics, appointments, auth, chat, donations, group_chat, items, orders, users
+from .api import (
+    appointment_analytics,
+    appointments,
+    auth,
+    chat,
+    donations,
+    group_chat,
+    items,
+    orders,
+    users,
+)
 from .config import (
     APP_VERSION,
     CHAT_PROVIDERS,
