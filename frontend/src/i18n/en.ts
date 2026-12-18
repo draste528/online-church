@@ -86,7 +86,7 @@ export const en: Messages = {
     statuses: { requested: 'Awaiting confirmation', approved: 'Approved', rejected: 'Declined', completed: 'Completed' },
     errors: {
       network: 'Could not reach the server. Retry the request.', unauthorized: 'Sign in to continue.',
-      forbidden: 'You do not have access to this appointment.', notFound: 'Appointment, slot, or priest was not found.',
+      forbidden: 'You do not have access to this appointment.', emailNotVerified: 'Please confirm your email first: open the link in our letter or request a new one in your account.', notFound: 'Appointment, slot, or priest was not found.',
       conflict: 'The data changed. Availability and status have been refreshed.', slotTaken: 'This time was just taken. Choose another available slot.',
       slotExists: 'This slot is already open.', slotNotClosable: 'This slot cannot be closed.',
       invalidTransition: 'The status changed. The list has been refreshed.', validation: 'Check the date, time, and selected values.',
