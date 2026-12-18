@@ -54,7 +54,7 @@ export const App: React.FC = () => (
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/orders" element={<OrderTrackingPage />} />
           <Route path="/orders/:orderId" element={<OrderTrackingPage />} />
-          <Route path="/analytics" element={<AnalyticsDashboard />} />
+          <Route path="/analytics" element={<RequireAuth roles={['admin']}><AnalyticsDashboard /></RequireAuth>} />
           <Route path="/forgiveness" element={<ForgivenessPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/chat" element={<ChatPage />} />

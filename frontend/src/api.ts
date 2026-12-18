@@ -2,6 +2,7 @@ import { ANALYTICS_URL, API_URL, SHOW_DEV_HINTS, ORDER_TRACKING_MOCK } from './c
 import { getMockOrder } from './data/orders';
 import type { FundId } from './config';
 import { FALLBACK_ITEMS, type ShopItem } from './data/items';
+import { authenticatedFetch, AuthError } from './auth/client';
 export { authenticatedFetch as authFetch } from './auth/client';
 
 /** Dev-only console hint: the connection problem would otherwise be invisible behind the fallback data. */
@@ -343,12 +344,16 @@ export interface RegistrationAnalyticsSummary {
   days: number;
 }
 
-async function fetchAnalyticsJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+/** Reports need an admin token; the donation totals are public and are also shown to guests. */
+async function fetchAnalyticsJson<T>(path: string, signal?: AbortSignal, isPublic = false): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${ANALYTICS_URL}${path}`, { signal });
+    response = await (isPublic
+      ? fetch(`${ANALYTICS_URL}${path}`, { signal })
+      : authenticatedFetch(path, { signal }, ANALYTICS_URL));
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
+    if (error instanceof AuthError) throw new ApiError('http', { status: error.status });
     warnBackendProblem(`GET ${path} failed`, error, ANALYTICS_URL);
     throw new ApiError('network');
   }
@@ -380,5 +385,5 @@ export function fetchRegistrationAnalytics(days: number, signal?: AbortSignal): 
 
 /** Loads the donation statistics from the analytics service. Throws ApiError. */
 export async function fetchDonationSummary(signal?: AbortSignal): Promise<DonationSummary> {
-  return fetchAnalyticsJson('/api/v1/analytics/donations/summary', signal);
+  return fetchAnalyticsJson('/api/v1/analytics/donations/summary', signal, true);
 }
