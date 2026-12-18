@@ -13,6 +13,7 @@ from .api import (
     auth,
     chat,
     donations,
+    group_chat,
     items,
     orders,
     search,
@@ -155,6 +156,7 @@ app.include_router(items.router)
 app.include_router(search.router)
 app.include_router(orders.router)
 app.include_router(chat.router)
+app.include_router(group_chat.router)
 app.include_router(donations.router)
 app.include_router(appointments.router)
 app.include_router(appointment_analytics.router)

@@ -281,7 +281,7 @@ def revoke_user_sessions(db: Session, user_id: uuid.UUID) -> None:
 _bearer = HTTPBearer(auto_error=False)  # we answer 401 ourselves (FastAPI versions differ: 401 vs 403)
 
 
-def _user_for_token(db: Session, token: str) -> User:
+def user_for_token(db: Session, token: str) -> User:
     user = db.get(User, decode_access_token(token))
     if user is None or user.is_deleted:
         raise _unauthorized("Пользователь не найден.")
@@ -294,7 +294,7 @@ def get_current_user(
     """401 without a token or with a bad one."""
     if credentials is None:
         raise _unauthorized("Требуется авторизация.")
-    return _user_for_token(db, credentials.credentials)
+    return user_for_token(db, credentials.credentials)
 
 
 def get_optional_user(
@@ -304,7 +304,7 @@ def get_optional_user(
     still 401, so the client refreshes and retries instead of the action silently counting as a guest's."""
     if credentials is None:
         return None
-    return _user_for_token(db, credentials.credentials)
+    return user_for_token(db, credentials.credentials)
 
 
 def require_role(*roles: str):
