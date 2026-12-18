@@ -74,8 +74,8 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `HIVE_API_KEY` / `HIVE_MODEL` | backend | пусто / `deepseek-ai/deepseek-v4.1-flash` | The Hive (при `CHAT_PROVIDER=hive`); остальные `HIVE_*` см. в [.env.example](.env.example) |
 | `SEED_ON_STARTUP` | backend | `true` | заполнить пустой каталог лавки демо-товарами при старте |
 | `ENVIRONMENT` | backend | `development` | `production` — без `JWT_SECRET` не стартует, cookie по умолчанию `Secure` |
-| `JWT_SECRET` | backend | **нет, обязательна** (в compose) | секрет подписи токенов входа, не короче 32 символов; в production без него backend не стартует |
-| `JWT_ALGORITHM` | backend | `HS256` | `HS256` / `HS384` / `HS512` |
+| `JWT_SECRET` | backend, analytics | **нет, обязательна** (в compose) | секрет подписи токенов входа, не короче 32 символов; в production без него backend не стартует. Отчёты analytics проверяют им токен администратора, без него отвечают `503` |
+| `JWT_ALGORITHM` | backend, analytics | `HS256` | `HS256` / `HS384` / `HS512` |
 | `ACCESS_TOKEN_MINUTES` | backend | `15` | срок жизни access-токена в минутах |
 | `REFRESH_TOKEN_DAYS` | backend | `7` | срок жизни refresh-токена (cookie `refresh_token`) в днях |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | backend | `5` / `15` | неудачных входов подряд до блокировки аккаунта (`423`) и её длительность |
@@ -88,6 +88,7 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `LOG_LEVEL` | backend, analytics | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 | `CORS_ORIGINS` | backend, analytics | backend: `http://localhost:3000`, analytics: `*` | разрешённые адреса браузера через запятую; backend не принимает `*` (вход использует cookie) |
 | `POSTGRES_HOST` / `PORT` / `USER` / `PASSWORD` / `DB` | analytics | `postgres_dwh`, `5432`, … | подключение к БД |
+| `SESSIONS_RATE_LIMIT_PER_MINUTE` | analytics | `30` | анонимных `POST /api/v1/analytics/sessions` с одного IP в минуту (`429`) |
 | `ANALYTICS_TIMEZONE` | analytics | `Europe/Moscow` | часовой пояс для распределения пожертвований по часам |
 | `VITE_API_URL` | frontend | `http://localhost:8080` | адрес backend (его открывает браузер, поэтому `localhost`, а не имя сервиса docker) |
 | `VITE_ANALYTICS_URL` | frontend | `http://localhost:8000` | адрес analytics |

@@ -352,14 +352,18 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 `401` — требуется действующая авторизация. `403` — требуется роль администратора. `422` — переданы параметры. `503` — сбор ещё выключен, просрочен срез или витрина недоступна. После активации без полных готовых недель `weeks` пуст. Словарь метрик, транзакционный контракт и запуск описаны в [appointment-analytics.md](appointment-analytics.md).
 
 ## Аналитика (порт 8000)
-| Метод | Путь | Описание |
-|---|---|---|
-| GET | `/api/v1/analytics/summary?target_date=2026-09-20` | сборы по фондам за день (витрина `mart_daily_finances`) |
-| GET | `/api/v1/analytics/funds-distribution` | распределение сборов по фондам |
-| GET | `/api/v1/analytics/donations/summary` | статистика пожертвований (см. ниже) |
-| GET | `/api/v1/analytics/orders/summary?days=14&top=5` | статистика заказов лавки (см. ниже) |
-| GET | `/api/v1/analytics/registrations/summary?days=30&min_group=5` | кто регистрируется: динамика, каналы, устройства, возраст и город (с согласием), активация — см. [registration-analytics.md](registration-analytics.md) |
-| GET | `/health` | проверка работоспособности |
+Отчёты доступны только роли `admin`: нужен заголовок `Authorization: Bearer <access-токен>` от `POST /api/v1/auth/login` основного API (у сервисов общий `JWT_SECRET`). Ответы: `401` — нет токена или он недействителен, `403` — другая роль, `503` — не задан `JWT_SECRET`. Роль берётся из токена, поэтому снятие роли действует после его истечения (`ACCESS_TOKEN_MINUTES`).
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/v1/analytics/summary?target_date=2026-09-20` | admin | сборы по фондам за день (витрина `mart_daily_finances`) |
+| GET | `/api/v1/analytics/funds-distribution` | admin | распределение сборов по фондам |
+| GET | `/api/v1/analytics/donations/summary` | все | статистика пожертвований (см. ниже) |
+| GET | `/api/v1/analytics/orders/summary?days=14&top=5` | admin | статистика заказов лавки (см. ниже) |
+| GET | `/api/v1/analytics/registrations/summary?days=30&min_group=5` | admin | кто регистрируется: динамика, каналы, устройства, возраст и город (с согласием), активация — см. [registration-analytics.md](registration-analytics.md) |
+| GET | `/api/v1/analytics/sessions/summary` | admin | сводка по сессиям посетителей |
+| POST | `/api/v1/analytics/sessions` | все | запись сессии из браузера (JSON, в том числе `text/plain` от `navigator.sendBeacon`); существующей базе нужна миграция `analytics/sql/04_user_sessions_schema.sql`; `422` — значения вне допустимых границ, `429` + `Retry-After` — больше `SESSIONS_RATE_LIMIT_PER_MINUTE` (30) запросов в минуту с одного IP |
+| GET | `/health` | все | проверка работоспособности |
 
 ### GET `/api/v1/analytics/donations/summary`
 Считается по таблице `donations` (только `payment_status = 'completed'` и `currency = 'USD'`). Часы суток даны во временной зоне `ANALYTICS_TIMEZONE` (по умолчанию `Europe/Moscow`).
