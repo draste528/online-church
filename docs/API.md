@@ -231,23 +231,66 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 `minecraft_blocks_awarded` равен целой части суммы для фонда `minecraft_church` (1 доллар = 1 блок) и `0` для остальных фондов. Ответ `422` — неверные поля, `503` — база данных недоступна. Запись создаётся в таблице `donations` со статусом `completed`. Как и заказ, пожертвование может сделать гость; с `Authorization: Bearer` записывается `user_id`, недействительный токен — `401`.
 
 ## Запись к священнику
+Все операции требуют `Authorization: Bearer`: без токена `401`, не та роль `403`. Время в ответах — UTC, в запросах — ISO-8601 с обязательным смещением; «день» — сутки по Москве (UTC+03:00). Слот длится 30 минут.
+
+| Операция | parishioner | priest | admin |
+|---|---|---|---|
+| `GET /api/v1/priests` | да | да | да |
+| `GET /api/v1/appointments/slots` | свободные | свои — все, чужие — свободные | свободные |
+| `POST /api/v1/appointments/slots` | 403 | да | 403 |
+| `DELETE /api/v1/appointments/slots/{slot_id}` | 403 | только свой (чужой — 404) | 403 |
+| `POST /api/v1/appointments` | да | 403 | 403 |
+| `GET /api/v1/appointments` | только свои | только назначенные ему | 403 |
+| `PATCH /api/v1/appointments/{appointment_id}` | 403 | только назначенные ему (чужая — 404) | 403 |
+
+Конфликты отвечают `409` с кодом: `{ "detail": { "code": "SLOT_TAKEN", "message": "Это время уже занято." } }`.
+
+| Код | Когда |
+|---|---|
+| `SLOT_ALREADY_EXISTS` | священник уже открыл слот на это время |
+| `SLOT_NOT_CLOSABLE` | на слот есть неотклонённая запись |
+| `SLOT_TAKEN` | слот уже занят другой записью |
+| `IDEMPOTENCY_KEY_REUSED` | тот же `Idempotency-Key` пришёл с другим телом запроса |
+| `INVALID_TRANSITION` | недопустимая смена статуса |
+
 ### GET `/api/v1/priests`
 `[{ "user_id": "...", "first_name": "Иоанн", "last_name": "Петров" }]`
-### GET `/api/v1/appointments/slots?priest_id=...&date=2026-10-05`
-`[{ "scheduled_at": "2026-10-05T10:00:00+03:00", "is_free": true }]`
-### POST `/api/v1/appointments` (Прихожанин)
-Типы: `confession`, `pastoral_talk`, `baptism_counseling`.
+### GET `/api/v1/appointments/slots?priest_id=...&date=2026-12-21`
+`[{ "slot_id": "...", "scheduled_at": "2026-12-21T07:00:00Z", "is_free": true }]`
+
+Свободный слот — без записи или с отклонённой записью. Всем, кроме самого священника, отдаются только свободные слоты в будущем.
+### POST `/api/v1/appointments/slots` (priest)
+```json
+{ "scheduled_at": "2026-12-21T10:00:00+03:00" }
+```
+Ответ `201` — слот, как в GET. `422` — время в прошлом, дальше 60 дней, не кратно 30 минутам или без смещения.
+### DELETE `/api/v1/appointments/slots/{slot_id}` (priest)
+Ответ `204`.
+### POST `/api/v1/appointments` (parishioner)
+Заголовок `Idempotency-Key: <UUID>` обязателен. Типы: `confession`, `pastoral_talk`, `baptism_counseling`. `notes` необязательно, до 1000 символов.
 ```json
 // Request
-{ "priest_id": "...", "scheduled_at": "2026-10-05T10:00:00+03:00", "appointment_type": "pastoral_talk", "notes": "Беседа о посте" }
+{ "priest_id": "...", "scheduled_at": "2026-12-21T10:00:00+03:00", "appointment_type": "pastoral_talk", "notes": "Беседа о посте" }
 // Response 201
 { "appointment_id": "...", "status": "requested" }
+```
+Повтор с тем же ключом и телом возвращает первый результат и не создаёт вторую запись, поэтому после сбоя сети или `503` запрос повторяют с прежним ключом. `404` — нет такого слота или священника, `422` — время уже прошло или неверные поля.
+### GET `/api/v1/appointments?limit=20&offset=0`
+От новых к старым; `limit` 1–100.
+```json
+{ "items": [ { "appointment_id": "...", "scheduled_at": "2026-12-21T07:00:00Z", "created_at": "2026-12-18T09:00:00Z",
+               "appointment_type": "pastoral_talk", "status": "requested", "notes": null,
+               "priest": { "user_id": "...", "first_name": "Иоанн", "last_name": "Петров" },
+               "parishioner": { "user_id": "...", "first_name": "Ольга", "last_name": "Иванова" } } ],
+  "total": 1, "limit": 20, "offset": 0 }
 ```
 ### PATCH `/api/v1/appointments/{appointment_id}` (priest)
 ```json
 { "status": "approved" }
 ```
-Статусы: `requested`, `approved`, `rejected`, `completed`.
+`requested → approved | rejected` — до начала встречи; `approved → completed` — через 30 минут после начала. `rejected` и `completed` — финальные, отклонение освобождает слот. Ответ `200` — запись, как в списке.
+
+Каждое создание и смена статуса в той же транзакции пишут событие для недельного отчёта ([appointment-analytics.md](appointment-analytics.md)). Существующей базе нужны миграции `analytics/sql/06_appointment_metrics.sql` и `analytics/sql/08_appointment_slots.sql`, без них запись отвечает `503`.
 
 ## ИИ-консультант
 ### POST `/api/v1/chats/messages` (реализовано)

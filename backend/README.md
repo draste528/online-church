@@ -42,7 +42,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - При регистрации роль всегда `parishioner`; лишние поля (`role`, `is_deleted`, ...) — `422`. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 - **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся.
 
-Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/07_auth_accounts.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
+Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/06_appointment_metrics.sql`, `analytics/sql/07_auth_accounts.sql` и `analytics/sql/08_appointment_slots.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
 
 Защита эндпоинтов:
 ```python
@@ -87,6 +87,7 @@ erDiagram
     users ||--o{ donations : "жертвует"
     users ||--o{ appointments : "записывается (parishioner_id)"
     users ||--o{ appointments : "принимает (priest_id)"
+    users ||--o{ appointment_slots : "открывает (priest_id)"
     users ||--o{ chats : "ведёт (parishioner_id)"
     users ||--o{ chats : "консультирует (priest_id)"
     users ||--o{ messages : "отправляет"
@@ -161,6 +162,13 @@ erDiagram
         varchar appointment_type "confession | pastoral_talk | baptism_counseling"
         varchar status "requested | approved | rejected | completed"
         text notes
+        uuid idempotency_key "UK (parishioner_id, idempotency_key)"
+        timestamptz created_at
+    }
+    appointment_slots {
+        uuid slot_id PK
+        uuid priest_id FK
+        timestamptz scheduled_at "UK (priest_id, scheduled_at)"
         timestamptz created_at
     }
     chats {
@@ -198,7 +206,11 @@ erDiagram
 | GET | `/api/v1/items` | каталог лавки |
 | POST | `/api/v1/treby` | подача записки |
 | POST | `/api/v1/donations` | пожертвование |
-| POST | `/api/v1/appointments` | запись к священнику |
+| GET | `/api/v1/priests` | список священников |
+| GET, POST | `/api/v1/appointments/slots` | слоты священника |
+| DELETE | `/api/v1/appointments/slots/{slot_id}` | закрыть слот |
+| GET, POST | `/api/v1/appointments` | записи к священнику |
+| PATCH | `/api/v1/appointments/{appointment_id}` | смена статуса записи |
 | POST | `/api/v1/chats/ai/messages` | сообщение ИИ-ассистенту |
 
 ## Команда
