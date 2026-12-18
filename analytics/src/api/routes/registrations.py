@@ -6,7 +6,9 @@ at runtime, so the endpoint works before and after the backend adds them.
 
 Privacy rules:
 - demographics (age, city) are counted only for users with `analytics_consent = true`;
-- any category with fewer than `min_group` users is merged into "other" so a single person cannot be singled out;
+- the report is for admins only;
+- any category with fewer than `min_group` users (never less than 5, clients can only raise it) is merged into
+  "other" so a single person cannot be singled out;
 - no personal data (names, emails, ids) ever leaves this endpoint, only counts.
 """
 import logging
@@ -23,8 +25,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from analytics.src.api.routes.donations import resolve_timezone
 from analytics.src.config import settings
 from analytics.src.db import get_engine
+from analytics.src.security import require_admin
 
-router = APIRouter(prefix="/api/v1/analytics/registrations", tags=["Analytics & Datamarts"])
+router = APIRouter(
+    prefix="/api/v1/analytics/registrations", tags=["Analytics & Datamarts"], dependencies=[Depends(require_admin)]
+)
 log = logging.getLogger(__name__)
 
 USERS_TABLE = "users"
@@ -310,7 +315,7 @@ def read_tables(engine: Engine) -> tuple[pd.DataFrame, pd.DataFrame]:
 @router.get("/summary", response_model=RegistrationSummary)
 def get_registrations_summary(
     days: int = Query(DEFAULT_DAYS, ge=1, le=MAX_DAYS, description="Analysed period in days (and length of by_day)"),
-    min_group: int = Query(DEFAULT_MIN_GROUP, ge=1, le=MAX_MIN_GROUP,
+    min_group: int = Query(DEFAULT_MIN_GROUP, ge=DEFAULT_MIN_GROUP, le=MAX_MIN_GROUP,
                            description="Smaller categories are merged into 'other' (anonymity threshold)"),
     top: int = Query(DEFAULT_TOP, ge=1, le=MAX_TOP, description="Max categories per breakdown before 'other'"),
     activation_days: int = Query(DEFAULT_ACTIVATION_DAYS, ge=1, le=90,

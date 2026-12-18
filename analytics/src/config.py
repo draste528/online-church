@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +19,13 @@ class Settings(BaseSettings):
     ANALYTICS_TIMEZONE: str = "Europe/Moscow"
     # Browser origins allowed to call the API, comma-separated; "*" allows everything.
     CORS_ORIGINS: str = "*"
+
+    # Access tokens are issued by the backend: the same JWT_SECRET and JWT_ALGORITHM as there.
+    # Without a secret (at least 32 characters) the admin reports answer 503.
+    JWT_SECRET: str = ""
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
+    # Anonymous POST /sessions requests allowed per client IP per minute.
+    SESSIONS_RATE_LIMIT_PER_MINUTE: int = 30
 
     @property
     def database_url(self) -> str:

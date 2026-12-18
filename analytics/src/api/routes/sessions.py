@@ -1,16 +1,17 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 
 from analytics.src.db import get_engine
 from analytics.src.schemas.sessions import RawSessionRecord, SessionAnalyticsSummary
+from analytics.src.security import limit_sessions, require_admin
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/analytics/sessions", tags=["Session Analytics"])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_sessions)])
 def record_session(payload: RawSessionRecord):
     """Stores or updates session activity from frontend heartbeat/unload."""
     query = text("""
@@ -44,7 +45,7 @@ def record_session(payload: RawSessionRecord):
         raise HTTPException(status_code=500, detail="Database error recording session")
 
 
-@router.get("/summary", response_model=SessionAnalyticsSummary)
+@router.get("/summary", response_model=SessionAnalyticsSummary, dependencies=[Depends(require_admin)])
 def get_session_summary():
     """Returns aggregated ETL metrics about parishioner sessions."""
     sql = text("""

@@ -86,7 +86,7 @@ def test_works_before_profile_columns_exist(client_for):
     engine = make_engine(profile=False)
     add_user(engine, "a", "2026-11-12T10:00:00+00:00", last_seen="2026-11-13T11:00:00+00:00")
     add_user(engine, "b", "2026-11-12T11:00:00+00:00", role="priest", last_seen="2026-11-12T11:05:00+00:00")
-    body = client_for(engine).get(URL, params={"days": 7, "min_group": 1}).json()
+    body = client_for(engine).get(URL, params={"days": 7}).json()
     assert body["available_fields"] == ["is_deleted", "last_seen"]
     assert body["new_users"] == 2 and body["consent_available"] is False
     assert by_key(body["by_role"]) == {"parishioner": 1, "priest": 1, "admin": 0}
@@ -126,14 +126,14 @@ def test_demographics_only_with_consent_and_small_groups_merged(client_for):
 
 def test_channels_devices_languages(client_for):
     engine = make_engine(profile=True)
-    rows = [("tg", "telegram", "mobile", "ru")] * 3 + [("ig", "google.com", "desktop", "be")] * 2
+    rows = [("tg", "telegram", "mobile", "ru")] * 6 + [("ig", "google.com", "desktop", "be")] * 5
     for i, (utm, ref, device, lang) in enumerate(rows):
         add_user(engine, f"u{i}", "2026-11-12T10:00:00+00:00", utm_source=utm, referrer_domain=ref,
-                 device_type=device, preferred_language=lang, acquisition_source="friends" if i < 4 else "")
-    body = client_for(engine).get(URL, params={"days": 7, "min_group": 2, "top": 1}).json()
-    assert by_key(body["by_utm_source"]) == {"tg": 3, "other": 2}  # top=1 keeps the biggest, the rest is "other"
-    assert by_key(body["by_device"]) == {"mobile": 3, "other": 2}
-    assert by_key(body["by_source"]) == {"friends": 4, "other": 1}  # the empty answer is 'unknown', 1 < min_group
+                 device_type=device, preferred_language=lang, acquisition_source="friends" if i < 7 else "")
+    body = client_for(engine).get(URL, params={"days": 7, "top": 1}).json()
+    assert by_key(body["by_utm_source"]) == {"tg": 6, "other": 5}  # top=1 keeps the biggest, the rest is "other"
+    assert by_key(body["by_device"]) == {"mobile": 6, "other": 5}
+    assert by_key(body["by_source"]) == {"friends": 7, "other": 4}  # the empty answer is 'unknown', 4 < min_group
 
 
 def test_activation_counts_first_donation_within_window(client_for):
@@ -163,6 +163,8 @@ def test_validation_and_unavailable_database(client_for):
     client = client_for(engine)
     assert client.get(URL, params={"days": 0}).status_code == 422
     assert client.get(URL, params={"min_group": 51}).status_code == 422
+    for below_threshold in (4, 1, 0, -1):  # SEC-01: a client must not switch the anonymity threshold off
+        assert client.get(URL, params={"min_group": below_threshold}).status_code == 422
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE users"))
     response = client.get(URL)

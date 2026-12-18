@@ -78,6 +78,10 @@ services:
       - POSTGRES_DB=church_dwh
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      # The same secret as the backend: the admin reports check the access tokens it issues.
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is not set, see .env.example}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - SESSIONS_RATE_LIMIT_PER_MINUTE=${SESSIONS_RATE_LIMIT_PER_MINUTE:-30}
     depends_on:
       postgres_dwh:
         condition: service_healthy
