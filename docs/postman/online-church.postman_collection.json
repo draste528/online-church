@@ -1670,6 +1670,52 @@
       "name": "Аналитика",
       "item": [
         {
+          "name": "API-069 Вход администратора (токен для отчётов)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Код ответа 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"admin_token\", pm.response.json().access_token);",
+                  "pm.test(\"admin\", () => pm.expect(pm.response.json().role).to.eql(\"admin\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
           "name": "API-070 Сводка по пожертвованиям",
           "event": [
             {
@@ -1717,7 +1763,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
             "url": {
               "raw": "{{analyticsUrl}}/api/v1/analytics/funds-distribution",
               "host": [
@@ -1747,7 +1798,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
             "url": {
               "raw": "{{analyticsUrl}}/api/v1/analytics/summary?target_date=abc",
               "host": [
@@ -1872,7 +1928,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
             "url": {
               "raw": "{{analyticsUrl}}/api/v1/analytics/sessions/summary",
               "host": [
@@ -1884,6 +1945,36 @@
                 "analytics",
                 "sessions",
                 "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "API-076 Отчёт без токена",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Код ответа 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{analyticsUrl}}/api/v1/analytics/funds-distribution",
+              "host": [
+                "{{analyticsUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "funds-distribution"
               ]
             }
           }
@@ -1910,6 +2001,18 @@
     },
     {
       "key": "order_id",
+      "value": ""
+    },
+    {
+      "key": "admin_email",
+      "value": ""
+    },
+    {
+      "key": "admin_password",
+      "value": ""
+    },
+    {
+      "key": "admin_token",
       "value": ""
     }
   ]

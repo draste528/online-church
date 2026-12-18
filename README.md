@@ -35,7 +35,7 @@
 ### Как проверить API вручную
 1. Запустите проект (`docker compose up --build`, см. «Запуск»).
 2. **Swagger UI:** откройте `/docs`, выберите эндпоинт, нажмите *Try it out* и *Execute*.
-3. **Postman:** *Import* → `docs/postman/online-church.postman_collection.json`. В коллекции переменные `baseUrl` (`http://localhost:8080`) и `analyticsUrl` (`http://localhost:8000`), у каждого запроса есть проверки кода и полей. Запускайте сверху вниз: первый запрос каталога сохраняет id товаров для заказов.
+3. **Postman:** *Import* → `docs/postman/online-church.postman_collection.json`. В коллекции переменные `baseUrl` (`http://localhost:8080`) и `analyticsUrl` (`http://localhost:8000`), у каждого запроса есть проверки кода и полей. Запускайте сверху вниз: первый запрос каталога сохраняет id товаров для заказов. Отчёты аналитики доступны только администратору: создайте его (`python -m backend.app.create_admin --email ... --username ...` в контейнере `backend_api`) и впишите `admin_email` и `admin_password` в текущие значения переменных коллекции, не сохраняя пароль в файл.
 4. Результаты прогона записывайте в протокол [docs/manual_api_testing.xlsx](docs/manual_api_testing.xlsx) (47 кейсов: ожидаемый и фактический результат, статус).
 
 Заказы и пожертвования меняют данные (остатки, строки в таблицах). Чистое состояние для повторного прогона: `docker compose down -v && docker compose up --build`. Эндпоинты analytics требуют запущенный PostgreSQL.
