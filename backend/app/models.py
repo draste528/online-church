@@ -18,6 +18,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
     Uuid,
     false,
@@ -44,6 +45,21 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class UtcDateTime(TypeDecorator):
+    """TIMESTAMPTZ that always reads back as an aware UTC datetime: SQLite forgets the offset."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect) -> datetime | None:
+        return value and value.astimezone(timezone.utc)
+
+    def process_result_value(self, value: datetime | None, dialect) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
 class Item(Base):
     """A shop product (candles, icons, prosphora, ...)."""
 
@@ -62,7 +78,7 @@ class Item(Base):
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str | None] = mapped_column(String(255))
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime | None] = mapped_column(UtcDateTime, server_default=func.now())
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -81,7 +97,7 @@ class ShopOrder(Base):
     customer_name: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(20), default="accepted")
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime | None] = mapped_column(UtcDateTime, server_default=func.now())
 
     lines: Mapped[list["ShopOrderLine"]] = relationship(back_populates="order", cascade="all, delete-orphan")
     events: Mapped[list["ShopOrderEvent"]] = relationship(
@@ -118,7 +134,7 @@ class ShopOrderEvent(Base):
     status: Mapped[str] = mapped_column(String(20))
     note: Mapped[str | None] = mapped_column(String(200))
     # Set in Python, not by the server: every event of one transaction gets its own, increasing timestamp.
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
     order: Mapped[ShopOrder] = relationship(back_populates="events")
 
@@ -143,7 +159,7 @@ class Donation(Base):
     payment_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     minecraft_blocks_awarded: Mapped[int] = mapped_column(nullable=False, default=0)
     transaction_reference: Mapped[str | None] = mapped_column(String(100), unique=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
 
 class User(Base):
@@ -173,13 +189,14 @@ class User(Base):
     last_name: Mapped[str | None] = mapped_column(String(100))
     phone_number: Mapped[str | None] = mapped_column(String(20), unique=True)
     role: Mapped[str] = mapped_column(String(20), default="parishioner")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+    last_seen: Mapped[datetime | None] = mapped_column(UtcDateTime, default=_utcnow)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     # Brute-force protection: failures in a row, and the account is locked until locked_until.
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    last_login_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    email_verified_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # NULL until the emailed link is opened
     analytics_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     birth_year: Mapped[int | None] = mapped_column(SmallInteger)
     city: Mapped[str | None] = mapped_column(String(80))
@@ -190,6 +207,10 @@ class User(Base):
     utm_campaign: Mapped[str | None] = mapped_column(String(100))
     referrer_domain: Mapped[str | None] = mapped_column(String(255))
     device_type: Mapped[str | None] = mapped_column(String(10))
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
 
 
 # The application checks for a duplicate first; this index also stops two concurrent "Olga"/"olga" sign-ups.
@@ -214,9 +235,9 @@ class RefreshToken(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     token_hash: Mapped[str] = mapped_column(String(64))
     family_id: Mapped[uuid.UUID] = mapped_column(Uuid)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
     user_agent: Mapped[str | None] = mapped_column(String(200))
 
 
@@ -229,8 +250,8 @@ class AppointmentSlot(Base):
 
     slot_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     priest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    scheduled_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
 
 class Appointment(Base):
@@ -256,13 +277,13 @@ class Appointment(Base):
     appointment_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     parishioner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     priest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scheduled_at: Mapped[datetime] = mapped_column(UtcDateTime)
     appointment_type: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(20), default="requested", server_default="requested")
     notes: Mapped[str | None] = mapped_column(Text)
     # The Idempotency-Key of the request that created the row: a repeated POST finds it instead of booking again.
     idempotency_key: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
 
     parishioner: Mapped[User] = relationship(foreign_keys=parishioner_id)
     priest: Mapped[User] = relationship(foreign_keys=priest_id)

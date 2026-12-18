@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
     failed_login_attempts INT NOT NULL DEFAULT 0,
     locked_until TIMESTAMP WITH TIME ZONE,
     last_login_at TIMESTAMP WITH TIME ZONE,
+    email_verified_at TIMESTAMP WITH TIME ZONE,  -- NULL until the emailed link is opened
     -- Registration profile for analytics (docs/registration-analytics.md). Demographics need consent.
     analytics_consent BOOLEAN NOT NULL DEFAULT FALSE,
     birth_year SMALLINT CHECK (birth_year >= 1900),

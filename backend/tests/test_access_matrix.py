@@ -41,6 +41,8 @@ MATRIX = [
     ("POST", "/api/v1/chats/messages", {}, EVERYONE),
     ("POST", f"{AUTH}/register", {}, EVERYONE),
     ("POST", f"{AUTH}/login", {}, EVERYONE),
+    ("POST", f"{AUTH}/verify-email", {"token": "x"}, EVERYONE),
+    ("POST", f"{AUTH}/resend-verification", None, SIGNED_IN),
     ("GET", f"{AUTH}/me", None, SIGNED_IN),
     ("PATCH", f"{AUTH}/me", {}, SIGNED_IN),
     ("POST", f"{AUTH}/change-password", {"current_password": "x", "new_password": "y"}, SIGNED_IN),

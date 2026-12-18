@@ -42,6 +42,7 @@ class AppointmentSummary(BaseModel):
 def get_appointment_summary(
     request: Request, response: Response, db: Session = Depends(get_db),
 ) -> AppointmentSummary:
+    """Admin only. Weekly totals; weeks with fewer than 5 requests are suppressed."""
     if request.query_params:
         raise HTTPException(
             status_code=422,
