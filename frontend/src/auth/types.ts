@@ -3,6 +3,7 @@ export interface User {
   username: string;
   email: string;
   role: string;
+  email_verified: boolean;
   first_name?: string;
   last_name?: string;
   birth_year?: number | null;

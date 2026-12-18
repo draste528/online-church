@@ -28,7 +28,7 @@ export async function authMock(path: string, init: RequestInit): Promise<Respons
     if (user) return reply(409);
     passwordHash = await digest(data.password);
     const { password: _password, ...profile } = data;
-    user = { ...profile, user_id: crypto.randomUUID(), email: data.email.toLowerCase(), role: 'parishioner' };
+    user = { ...profile, user_id: crypto.randomUUID(), email: data.email.toLowerCase(), role: 'parishioner', email_verified: false };
     return reply(201, user);
   }
   if (path === '/login') {
@@ -42,12 +42,14 @@ export async function authMock(path: string, init: RequestInit): Promise<Respons
   }
   if (path === '/refresh') return session ? access() : reply(401);
   if (path === '/logout') { session = false; token = ''; return reply(204); }
+  if (path === '/verify-email') return reply(400);
   if (!user || new Headers(init.headers).get('Authorization') !== `Bearer ${token}` || !token) return reply(401);
   if (path === '/me' && init.method === 'PATCH') {
     const allowed = ['first_name','last_name','city','birth_year','preferred_language','analytics_consent'] as const;
     const changes = Object.fromEntries(allowed.filter(key => key in body).map(key => [key, body[key]]));
     user = { ...user, ...changes }; return reply(200, user);
   }
+  if (path === '/resend-verification') return reply(204);
   if (path === '/me') return reply(200, user);
   if (path === '/change-password') {
     if (await digest(body.current_password) !== passwordHash) return reply(422, { detail: [{ loc: ['body','current_password'] }] });

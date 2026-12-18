@@ -5,7 +5,7 @@ Every status change is a row in shop_order_events; cancelling returns the items 
 """
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -17,8 +17,9 @@ from sqlalchemy.orm import Session, selectinload
 from ..core.security import get_optional_user, require_role
 from ..db import get_db
 from ..models import Item, ShopOrder, ShopOrderEvent, ShopOrderLine, User
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1/orders", tags=["Shop"])
+router = APIRouter(prefix="/api/v1/orders", tags=["Shop"], responses=errors(503))
 log = logging.getLogger(__name__)
 
 
@@ -91,19 +92,14 @@ class StatusChangeIn(BaseModel):
     note: str | None = Field(default=None, max_length=NOTE_MAX_LENGTH)
 
 
-def _as_utc(value: datetime) -> datetime:
-    """SQLite returns naive datetimes; they are UTC. Without an offset a browser would read them as local time."""
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
-
-
 def _details(order: ShopOrder) -> OrderDetailsOut:
     return OrderDetailsOut(
         order_id=order.order_id,
         status=order.status,
-        created_at=_as_utc(order.created_at),
+        created_at=order.created_at,
         total=float(order.total),
         lines=[OrderLineOut.model_validate(line) for line in order.lines],
-        history=[OrderEventOut(status=e.status, at=_as_utc(e.created_at), note=e.note) for e in order.events],
+        history=[OrderEventOut(status=e.status, at=e.created_at, note=e.note) for e in order.events],
     )
 
 
@@ -119,7 +115,7 @@ def _load_order(db: Session, order_id: uuid.UUID, for_update: bool = False) -> S
     return order
 
 
-@router.post("", response_model=OrderOut, status_code=201)
+@router.post("", response_model=OrderOut, status_code=201, responses=errors(401, 404, 409))
 def create_order(order: OrderIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
     """Check the cart against stock, save the order and decrease stock, all in one transaction.
     Guests may order; with a Bearer token the order is linked to the user."""
@@ -174,13 +170,13 @@ def create_order(order: OrderIn, db: Session = Depends(get_db), user: User | Non
     return new_order
 
 
-@router.get("/{order_id}", response_model=OrderDetailsOut)
+@router.get("/{order_id}", response_model=OrderDetailsOut, responses=errors(404))
 def get_order(order_id: uuid.UUID, db: Session = Depends(get_db)):
     """Order with its lines and status history (oldest event first)."""
     return _details(_load_order(db, order_id))
 
 
-@router.patch("/{order_id}/status", response_model=OrderDetailsOut)
+@router.patch("/{order_id}/status", response_model=OrderDetailsOut, responses=errors(401, 403, 404, 409))
 def change_order_status(
     order_id: uuid.UUID,
     change: StatusChangeIn,

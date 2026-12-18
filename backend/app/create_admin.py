@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .api.auth import RegisterIn
-from .core.security import hash_password
+from .core.security import hash_password, utcnow
 from .db import get_engine, init_db
 from .models import User
 
@@ -43,6 +43,7 @@ def create_admin(session: Session, email: str, username: str, password: str) -> 
         username=data.username,
         password_hash=hash_password(data.password),
         role="admin",
+        email_verified_at=utcnow(),  # whoever runs this on the server vouches for the address
         preferred_language=data.preferred_language,
     )
     session.add(user)
