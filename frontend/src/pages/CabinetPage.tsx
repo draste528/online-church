@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { authFetch } from '../api';
+import { Link } from 'react-router-dom';
 import { AuthError, checked, jsonBody } from '../auth/client';
 import { passwordIssue } from '../auth/validation';
 import { AUTH_MOCK } from '../config';
@@ -68,7 +69,11 @@ export function CabinetPage() {
   if (loading) return <p role="status">{m.auth.loading}</p>;
   if (loadFailed || !profile) return <p role="alert">{m.auth.network}</p>;
   const errors = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, m.auth[value]]));
-  return <section className="auth-page auth-page-wide"><h1>{m.auth.cabinet}</h1>{AUTH_MOCK && <p className="auth-notice">{m.auth.mock}</p>}
+  return <section className="auth-page auth-page-wide"><h1>{m.auth.cabinet}</h1>
+    {(user?.role === 'parishioner' || user?.role === 'priest') && (
+      <Link className="btn btn-secondary" to="/cabinet/appointments">{m.appointments.myAppointments}</Link>
+    )}
+    {AUTH_MOCK && <p className="auth-notice">{m.auth.mock}</p>}
     <dl className="auth-identity"><dt>{m.auth.username}</dt><dd>{profile.username}</dd><dt>{m.auth.email}</dt><dd>{profile.email}</dd></dl>
     {!profile.email_verified && <p className="auth-notice">{m.auth.verify_needed} <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { void resend(); }}>{m.auth.verify_resend}</button></p>}
     {message && <p className="auth-notice" role="status">{m.auth[message]}</p>}{error && <p className="field-error" role="alert">{m.auth[error]}</p>}

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, matchRoutes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { I18nProvider, useI18n } from './i18n';
 import { ChatPage } from './pages/ChatPage';
@@ -18,13 +18,20 @@ import { RequireAuth } from './auth/RequireAuth';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CabinetPage } from './pages/CabinetPage';
+import { AppointmentsPage } from './pages/AppointmentsPage';
+import { CabinetAppointmentsPage } from './pages/CabinetAppointmentsPage';
+
+const bookingPath = '/appointments';
+const cabinetAppointmentsPath = '/cabinet/appointments';
+const privateRoutes = [bookingPath, cabinetAppointmentsPath].map(path => ({ path: path + '/*' }));
 
 const RouteTracker: React.FC = () => {
   const location = useLocation();
   const { lang } = useI18n();
 
   useEffect(() => {
-    sessionTracker.recordPageView(location.pathname, lang);
+    const privateAppointmentPath = matchRoutes(privateRoutes, location.pathname);
+    if (!privateAppointmentPath) sessionTracker.recordPageView(location.pathname, lang);
   }, [location.pathname, lang]);
 
   useEffect(() => {
@@ -53,6 +60,8 @@ export const App: React.FC = () => (
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/cabinet" element={<RequireAuth><CabinetPage /></RequireAuth>} />
+          <Route path={bookingPath} element={<RequireAuth roles={['parishioner']}><AppointmentsPage /></RequireAuth>} />
+          <Route path={cabinetAppointmentsPath} element={<RequireAuth roles={['parishioner', 'priest']}><CabinetAppointmentsPage /></RequireAuth>} />
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/orders" element={<OrderTrackingPage />} />
