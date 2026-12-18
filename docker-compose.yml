@@ -46,11 +46,18 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       # Exact frontend addresses: login uses a cookie, and "*" cannot carry credentials (the backend refuses it).
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       # No default on purpose: without a secret anyone could forge login tokens. Set it in .env.
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is not set, see .env.example}
-      - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-60}
-      - REFRESH_EXPIRE_DAYS=${REFRESH_EXPIRE_DAYS:-30}
-      - COOKIE_SECURE=${COOKIE_SECURE:-true}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - ACCESS_TOKEN_MINUTES=${ACCESS_TOKEN_MINUTES:-15}
+      - REFRESH_TOKEN_DAYS=${REFRESH_TOKEN_DAYS:-7}
+      - LOGIN_MAX_ATTEMPTS=${LOGIN_MAX_ATTEMPTS:-5}
+      - LOGIN_LOCK_MINUTES=${LOGIN_LOCK_MINUTES:-15}
+      - AUTH_RATE_LIMIT_PER_MINUTE=${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      - PASSWORD_MIN_LENGTH=${PASSWORD_MIN_LENGTH:-10}
+      # Empty = false in development, true in production.
+      - COOKIE_SECURE=${COOKIE_SECURE:-}
     depends_on:
       postgres_dwh:
         condition: service_healthy

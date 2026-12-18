@@ -8,13 +8,13 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ..core.security import require_role
 from ..db import get_db
-from ..security import require_roles
 
 router = APIRouter(
     prefix="/api/v1/analytics/appointments",
     tags=["Analytics"],
-    dependencies=[Depends(require_roles("admin"))],
+    dependencies=[Depends(require_role("admin"))],
 )
 
 

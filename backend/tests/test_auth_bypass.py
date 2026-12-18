@@ -5,11 +5,13 @@ sends a request that should NOT get through (no token, a forged token, a token s
 session, a role the caller does not have, mass assignment, brute force) and checks that it is refused, that the
 state did not change and that nothing sensitive leaks.
 
-Contract under test (backend/app/api/auth.py, users.py, security.py):
+Contract under test (backend/app/api/auth.py, users.py, core/security.py):
 - protected routes need `Authorization: Bearer <JWT>`; every failure is 401, a wrong role is 403;
-- the access token is HS256 and carries only the user id; the role is read from the database on every request;
-- the refresh token is an opaque HttpOnly cookie (Path=/api/v1/auth, SameSite=Strict, Secure);
-- logout and change-password revoke refresh sessions; five failed logins block the (email, IP) pair with 429.
+- the access token is HS256 with iss and aud; its role claim is informational, the server reads the role from the
+  database on every request;
+- the refresh token is an opaque HttpOnly cookie (Path=/api/v1/auth, SameSite=Strict, Secure with COOKIE_SECURE),
+  replaced on every /refresh;
+- logout and change-password revoke refresh sessions; the fifth failed login in a row locks the account with 423.
 """
 import base64
 import json
@@ -24,10 +26,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.config import jwt_secret
+from backend.app.core.security import TOKEN_AUDIENCE, TOKEN_ISSUER
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import User
-from backend.app.security import login_throttle
 
 AUTH = "/api/v1/auth"
 ROLE = "/api/v1/users/{}/role"
@@ -39,8 +41,9 @@ EVIL_ORIGIN = "https://evil.example"
 
 
 @pytest.fixture(autouse=True)
-def database():
-    """A fresh in-memory SQLite database and an empty failed-login counter for every test."""
+def database(monkeypatch):
+    """A fresh in-memory SQLite database and production-like cookies for every test."""
+    monkeypatch.setenv("COOKIE_SECURE", "true")
     engine = make_engine("sqlite://")
     init_db(engine, seed=False)
 
@@ -49,7 +52,6 @@ def database():
             yield session
 
     app.dependency_overrides[get_db] = override_db
-    login_throttle.clear()
     yield engine
     app.dependency_overrides.pop(get_db, None)
     engine.dispose()
@@ -57,7 +59,7 @@ def database():
 
 @pytest.fixture()
 def client():
-    # https, because the refresh cookie is Secure by default. No `with`: the lifespan is not needed here.
+    # https, because the refresh cookie is Secure here. No `with`: the lifespan is not needed here.
     return TestClient(app, base_url="https://testserver")
 
 
@@ -71,8 +73,17 @@ def unsigned_jwt(claims: dict) -> str:
 
 
 def claims_for(user_id: str, **overrides) -> dict:
+    """Every claim the server requires, so that a refusal is caused by the one thing a test breaks."""
     now = datetime.now(timezone.utc)
-    return {"sub": user_id, "iat": now, "exp": now + timedelta(hours=1), **overrides}
+    return {
+        "sub": user_id,
+        "iat": now,
+        "exp": now + timedelta(hours=1),
+        "jti": uuid.uuid4().hex,
+        "iss": TOKEN_ISSUER,
+        "aud": TOKEN_AUDIENCE,
+        **overrides,
+    }
 
 
 def bearer(token: str) -> dict:
@@ -155,6 +166,14 @@ def test_protected_route_rejects_missing_or_malformed_credentials(client, method
 
 
 # 2. Forged and tampered access tokens
+def test_claims_for_builds_an_acceptable_token(client):
+    """Control: without this the refusals below could pass because of an unrelated missing claim."""
+    user, _, _ = session_for(client)
+    token = jwt.encode(claims_for(user["user_id"]), jwt_secret(), algorithm="HS256")
+
+    assert client.get(f"{AUTH}/me", headers=bearer(token)).status_code == 200
+
+
 def test_token_signed_with_a_foreign_secret_is_rejected(client):
     user, _, _ = session_for(client)
     token = jwt.encode(claims_for(user["user_id"]), ATTACKER_KEY, algorithm="HS256")
@@ -165,7 +184,7 @@ def test_token_signed_with_a_foreign_secret_is_rejected(client):
 def test_unsigned_token_with_alg_none_is_rejected(client):
     user, _, _ = session_for(client)
 
-    token = unsigned_jwt({"sub": user["user_id"], "iat": 1, "exp": 4102444800})
+    token = unsigned_jwt(claims_for(user["user_id"], iat=1, exp=4102444800))
 
     assert client.get(f"{AUTH}/me", headers=bearer(token)).status_code == 401
 
@@ -187,7 +206,7 @@ def test_expired_token_is_rejected_even_with_a_valid_signature(client):
     assert res.status_code == 401
 
 
-@pytest.mark.parametrize("missing", ["exp", "iat", "sub"])
+@pytest.mark.parametrize("missing", ["exp", "iat", "sub", "jti", "iss", "aud"])
 def test_signed_token_without_a_required_claim_is_rejected(client, missing):
     user, _, _ = session_for(client)
     claims = claims_for(user["user_id"])
@@ -208,7 +227,7 @@ def test_signed_token_for_a_nonexistent_user_is_rejected(client, sub):
 def test_real_token_with_swapped_payload_is_rejected(client):
     _, access, _ = session_for(client)
     head, _, signature = access.split(".")
-    payload = b64(json.dumps({"sub": str(uuid.uuid4()), "iat": 1, "exp": 4102444800}).encode())
+    payload = b64(json.dumps(claims_for(str(uuid.uuid4()), iat=1, exp=4102444800)).encode())
 
     assert client.get(f"{AUTH}/me", headers=bearer(f"{head}.{payload}.{signature}")).status_code == 401
 
@@ -266,7 +285,10 @@ def test_refresh_with_garbage_cookie_is_401(client):
 
 def test_refresh_cookie_stops_working_after_logout(client):
     _, _, refresh = session_for(client)
-    assert client.post(f"{AUTH}/refresh", headers=cookie(refresh)).status_code == 200
+    rotated = client.post(f"{AUTH}/refresh", headers=cookie(refresh))
+    assert rotated.status_code == 200
+    refresh = refresh_cookie(rotated)
+    client.cookies.clear()
 
     assert client.post(f"{AUTH}/logout", headers=cookie(refresh)).status_code == 204
 
@@ -319,19 +341,19 @@ def test_password_change_to_a_weak_password_is_refused(client):
 
 
 # 5. Privilege escalation through mass assignment
-@pytest.mark.parametrize("role", ["admin", "priest"])
-def test_registration_cannot_choose_a_role(client, role, database):
-    user = register(client, role=role)
+@pytest.mark.parametrize(
+    "extra",
+    [{"role": "admin"}, {"role": "priest"}, {"user_id": str(uuid.uuid4())}, {"is_deleted": True}],
+    ids=["admin", "priest", "user-id", "is-deleted"],
+)
+def test_registration_refuses_server_controlled_fields(client, database, extra):
+    payload = {"username": "attacker", "email": "attacker@example.com", "password": PASSWORD, **extra}
 
-    assert role_of(database, user["user_id"]) == "parishioner"
+    res = client.post(f"{AUTH}/register", json=payload)
 
-
-def test_registration_cannot_choose_the_user_id(client):
-    chosen = str(uuid.uuid4())
-
-    user = register(client, user_id=chosen, is_deleted=True)
-
-    assert user["user_id"] != chosen
+    assert res.status_code == 422
+    with Session(database) as session:
+        assert session.scalars(select(User)).all() == []
 
 
 def test_profile_update_cannot_change_role(client, database):
@@ -424,12 +446,13 @@ def test_login_does_not_reveal_whether_the_account_exists(client):
 
 def test_repeated_wrong_passwords_block_even_the_right_one(client):
     user = register(client)
-    for _ in range(5):
+    for _ in range(4):
         assert log_in(client, user, WRONG_PASSWORD).status_code == 401
+    assert log_in(client, user, WRONG_PASSWORD).status_code == 423
 
     res = log_in(client, user)
 
-    assert res.status_code == 429
+    assert res.status_code == 423
     assert int(res.headers["retry-after"]) > 0
     assert "access_token" not in res.text
 
@@ -439,7 +462,7 @@ def test_blocking_one_account_does_not_block_another(client):
     for _ in range(5):
         log_in(client, victim, WRONG_PASSWORD)
 
-    assert log_in(client, victim).status_code == 429
+    assert log_in(client, victim).status_code == 423
     assert log_in(client, other).status_code == 200
 
 

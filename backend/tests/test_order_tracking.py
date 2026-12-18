@@ -2,11 +2,10 @@
 
 GET   /api/v1/orders/{id}         -> 200 {order_id, status, created_at, total, lines[], history[{status, at, note}]}
 PATCH /api/v1/orders/{id}/status  -> 200 / 404 / 409 (forbidden transition) / 422 (unknown status, note > 200 chars)
+                                     401 without a token, 403 for a parishioner (admin and priest only, BE-006)
 
 Flow: accepted -> assembling -> ready -> completed; "cancelled" only from accepted/assembling; cancel returns stock.
 
-TODO(SCRUM-27): the endpoints are not on `dev` yet, so the whole module is marked xfail. Delete the single
-`pytest.mark.xfail(...)` entry in `pytestmark` below as soon as SCRUM-27 is merged.
 """
 import uuid
 
@@ -14,19 +13,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import create_access_token
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
-from backend.app.models import Item
+from backend.app.models import Item, User
 
-pytestmark = [
-    # SQLite has no native Decimal type; the warning is expected and harmless here.
-    pytest.mark.filterwarnings("ignore:Dialect sqlite"),
-    pytest.mark.xfail(reason="SCRUM-27"),
-]
+# SQLite has no native Decimal type; the warning is expected and harmless here.
+pytestmark = pytest.mark.filterwarnings("ignore:Dialect sqlite")
 
 client = TestClient(app)
 
 FLOW = ["accepted", "assembling", "ready", "completed"]
+STAFF: dict[str, str] = {}  # Authorization header of an admin, set by the `database` fixture
 NOTE_LIMIT = 200
 
 
@@ -41,9 +39,20 @@ def database():
             yield session
 
     app.dependency_overrides[get_db] = override_db
+    STAFF["Authorization"] = f"Bearer {token_of(engine, 'admin')}"
     yield engine
     app.dependency_overrides.pop(get_db, None)
     engine.dispose()
+
+
+def token_of(engine, role: str) -> str:
+    """An access token of a fresh user with the given role (written straight to the database)."""
+    with Session(engine, expire_on_commit=False) as session:
+        user = User(username=f"{role}-{uuid.uuid4().hex[:6]}", email=f"{uuid.uuid4().hex}@example.com",
+                    password_hash="-", role=role)
+        session.add(user)
+        session.commit()
+    return create_access_token(user)[0]
 
 
 def find_item(title_part: str) -> dict:
@@ -59,7 +68,7 @@ def create_order(title_part: str = "Свеча восковая", quantity: int 
 
 
 def set_status(order_id: str, status: str, **extra):
-    return client.patch(f"/api/v1/orders/{order_id}/status", json={"status": status, **extra})
+    return client.patch(f"/api/v1/orders/{order_id}/status", json={"status": status, **extra}, headers=STAFF)
 
 
 def get_order(order_id: str) -> dict:
@@ -206,3 +215,15 @@ def test_cancel_makes_a_sold_out_item_available_again(database):
 # 7. Updating a nonexistent order
 def test_patch_unknown_order_is_404():
     assert set_status(str(uuid.uuid4()), "assembling").status_code == 404
+
+
+# Access control (BE-006)
+def test_status_change_needs_admin_or_priest(database):
+    order_id = create_order()["order_id"]
+    url = f"/api/v1/orders/{order_id}/status"
+    assert client.patch(url, json={"status": "assembling"}).status_code == 401
+    parishioner = {"Authorization": f"Bearer {token_of(database, 'parishioner')}"}
+    assert client.patch(url, json={"status": "assembling"}, headers=parishioner).status_code == 403
+    priest = {"Authorization": f"Bearer {token_of(database, 'priest')}"}
+    assert client.patch(url, json={"status": "assembling"}, headers=priest).status_code == 200
+    assert get_order(order_id)["status"] == "assembling"
