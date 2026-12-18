@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from ..config import CHAT_PROVIDERS, chat_provider
 from ..services import hive
+from .responses import errors
 
 router = APIRouter(prefix="/api/v1/chats", tags=["Chat"])
 log = logging.getLogger(__name__)
@@ -279,7 +280,7 @@ async def request_ai_reply_with_fallback(
     return await ask(api_key, models[-1], messages)
 
 
-@router.post("/messages", response_model=ChatMessageOut)
+@router.post("/messages", response_model=ChatMessageOut, responses=errors(502, 504))
 async def send_message(message: ChatMessageIn):
     """Answer a parishioner's message. Real AI reply when a key is configured, demo reply otherwise."""
     provider = active_provider()

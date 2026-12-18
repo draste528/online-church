@@ -10,12 +10,13 @@
 
 ## Команда проекта
 - **Костя** — Team Lead (Архитектура, ревью, AI-интеграция)
-- **Евгений** — Backend Developer (БД, EF Core, REST API)
+- **Евгений** — Backend Developer (БД, SQLAlchemy, REST API)
 - **Тамара** — Frontend Developer (UI, React-компоненты, API-интеграция)
 - **Антон** — QA & Content (Seed-данные, документация, тестирование)
 
 ## Структура репозитория
 - `/backend` — Исходный код API-сервера
+- `/analytics` — Сервис аналитики (FastAPI, pandas), SQL-миграции и DAG для Airflow
 - `/frontend` — Клиентская часть приложения
 - `/docs` — Документация, Swagger-схемы, Postman-коллекции
 
@@ -72,10 +73,17 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `OPENROUTER_MODEL` | backend | `deepseek/deepseek-chat` | модель OpenRouter (можно несколько через запятую: следующая используется при перегрузке) |
 | `HIVE_API_KEY` / `HIVE_MODEL` | backend | пусто / `deepseek-ai/deepseek-v4.1-flash` | The Hive (при `CHAT_PROVIDER=hive`); остальные `HIVE_*` см. в [.env.example](.env.example) |
 | `SEED_ON_STARTUP` | backend | `true` | заполнить пустой каталог лавки демо-товарами при старте |
-| `JWT_SECRET` | backend | **нет, обязательна** | секрет подписи токенов входа, не короче 32 символов; без него backend не стартует |
-| `JWT_EXPIRE_MINUTES` | backend | `60` | срок жизни токена входа в минутах |
-| `REFRESH_EXPIRE_DAYS` | backend | `30` | срок жизни сессии (cookie `refresh_token`) в днях |
-| `COOKIE_SECURE` | backend | `true` | cookie сессии только по HTTPS (`http://localhost` браузеры считают безопасным); `false` — для http на другом адресе |
+| `ENVIRONMENT` | backend | `development` | `production` — без `JWT_SECRET` не стартует, cookie по умолчанию `Secure` |
+| `JWT_SECRET` | backend | **нет, обязательна** (в compose) | секрет подписи токенов входа, не короче 32 символов; в production без него backend не стартует |
+| `JWT_ALGORITHM` | backend | `HS256` | `HS256` / `HS384` / `HS512` |
+| `ACCESS_TOKEN_MINUTES` | backend | `15` | срок жизни access-токена в минутах |
+| `REFRESH_TOKEN_DAYS` | backend | `7` | срок жизни refresh-токена (cookie `refresh_token`) в днях |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | backend | `5` / `15` | неудачных входов подряд до блокировки аккаунта (`423`) и её длительность |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | backend | `20` | запросов к `/api/v1/auth/*` с одного IP в минуту (`429`) |
+| `PASSWORD_MIN_LENGTH` | backend | `10` | минимальная длина пароля (максимум 128) |
+| `COOKIE_SECURE` | backend | `false` (в production `true`) | cookie сессии только по HTTPS |
+| `FRONTEND_URL` | backend | `http://localhost:3000` | адрес сайта в ссылке из письма |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | backend | пусто / `587` / … | почтовый сервер для писем подтверждения email (`587` — STARTTLS, `465` — TLS); без `SMTP_HOST` письма не уходят, а в разработке ссылка пишется в лог |
 | `DATABASE_URL` | backend | локальный SQLite | строка подключения к БД (в compose — Postgres) |
 | `LOG_LEVEL` | backend, analytics | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 | `CORS_ORIGINS` | backend, analytics | backend: `http://localhost:3000`, analytics: `*` | разрешённые адреса браузера через запятую; backend не принимает `*` (вход использует cookie) |
@@ -102,3 +110,4 @@ ruff check analytics/src analytics/tests backend/app backend/tests
 PYTHONPATH=. pytest -v analytics/tests backend/tests
 cd frontend && npm run build
 ```
+Стиль кода Python проверяет `ruff` (правила в [ruff.toml](ruff.toml)) — это аналог Checkstyle, который работает только с Java. Для SonarLint поставьте в IDE расширение «SonarQube for IDE»; полный анализ запускает `sonar-scanner` с настройками из [sonar-project.properties](sonar-project.properties) (нужны свой сервер SonarQube или SonarCloud и токен, в CI он пока не подключён).

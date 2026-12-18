@@ -7,12 +7,13 @@ Shared branch: `feature/order-tracking` (backend SCRUM-27, frontend SCRUM-28, te
 Any other transition returns 409. Cancelling returns items to stock.
 
 ## API
+Implemented in `backend/app/api/orders.py` (BE-005, SCRUM-27); history table `shop_order_events`. Full description: `docs/API.md`.
 - `GET /api/v1/orders/{order_id}` -> 200 `{order_id, status, created_at, total, lines[], history[{status, at, note}]}`, 404 if not found, 422 for an invalid UUID.
 - `PATCH /api/v1/orders/{order_id}/status` body `{status, note?}` (note <= 200 chars) -> 200 / 404 / 409 / 422.
 
 ## Frontend
 - `/orders` - search by order number, `/orders/:orderId` - status stepper, lines, total, history.
-- Mock mode: `ORDER_TRACKING_MOCK` in `src/config.ts` until the backend part is merged.
+- Reads `GET /api/v1/orders/{order_id}` from the backend (`getOrder` in `src/api.ts`); the mock mode is removed.
 
 ## Analytics (port 8000)
 - `GET /api/v1/analytics/orders/summary?days=14&top=5` - counts by status, funnel, revenue, best-selling items,

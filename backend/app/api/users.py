@@ -6,22 +6,23 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ..core.security import require_role
 from ..db import get_db
 from ..models import User
-from ..security import require_roles
 from .auth import UserOut
+from .responses import errors
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/users", tags=["Users"])
+router = APIRouter(prefix="/api/v1/users", tags=["Users"], responses=errors(503))
 
 
 class RoleIn(BaseModel):
     role: Literal["parishioner", "priest", "admin"]
 
 
-@router.patch("/{user_id}/role", response_model=UserOut)
+@router.patch("/{user_id}/role", response_model=UserOut, responses=errors(400, 401, 403, 404))
 def change_role(
-    user_id: uuid.UUID, payload: RoleIn, admin: User = Depends(require_roles("admin")), db: Session = Depends(get_db)
+    user_id: uuid.UUID, payload: RoleIn, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)
 ):
     """Admin only: make a user a parishioner, priest or admin. The change applies to existing tokens at once."""
     if user_id == admin.user_id:

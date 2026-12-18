@@ -1,5 +1,4 @@
-import { ANALYTICS_URL, API_URL, SHOW_DEV_HINTS, ORDER_TRACKING_MOCK } from './config';
-import { getMockOrder } from './data/orders';
+import { ANALYTICS_URL, API_URL, SHOW_DEV_HINTS } from './config';
 import type { FundId } from './config';
 import { FALLBACK_ITEMS, type ShopItem } from './data/items';
 export { authenticatedFetch as authFetch } from './auth/client';
@@ -65,6 +64,7 @@ export interface OrderResult {
 /** Sends the cart to the backend. Throws ApiError if the order is rejected (out of stock, offline, ...). */
 export async function createOrder(lines: { item_id: string; quantity: number }[]): Promise<OrderResult> {
   let res: Response;
+  // TODO(Tamara): send it through authFetch when logged in, so the backend links it to the user (BE-006).
   try {
     res = await fetch(`${API_URL}/api/v1/orders`, {
       method: 'POST',
@@ -105,27 +105,11 @@ export interface OrderDetails {
   }[];
 }
 
-/** Get order details from the mock or backend API. */
+/** Get order details (lines and status history) from the backend. */
 export async function getOrder(
   orderId: string,
   signal?: AbortSignal
 ): Promise<OrderDetails> {
-  
-if (ORDER_TRACKING_MOCK) {
-  if (signal?.aborted) {
-    throw new DOMException('Aborted', 'AbortError');
-  }
-
-  const mockOrder = getMockOrder(orderId);
-
-  if (!mockOrder) {
-    throw new ApiError('http', { status: 404 });
-  }
-
-  return structuredClone(mockOrder);
-}
-
-
   let response: Response;
 
   try {
@@ -246,6 +230,7 @@ const DONATION_FIELDS: readonly string[] = ['amount', 'target_fund', 'card_numbe
 /** Sends the (fake) card payment. Throws DonationError with a reason code for every failure. */
 export async function createDonation(request: DonationRequest): Promise<DonationReceipt> {
   let res: Response;
+  // TODO(Tamara): send it through authFetch when logged in, so the backend links it to the user (BE-006).
   try {
     res = await fetch(`${API_URL}/api/v1/donations`, {
       method: 'POST',

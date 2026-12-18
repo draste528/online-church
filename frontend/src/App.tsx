@@ -8,6 +8,7 @@ import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { ShopPage } from './pages/ShopPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { sessionTracker } from './utils/sessionTracker';
 import { AuthProvider } from './auth/AuthProvider';
@@ -54,6 +55,7 @@ export const App: React.FC = () => (
       <main>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/cabinet" element={<RequireAuth><CabinetPage /></RequireAuth>} />
           <Route path={bookingPath} element={<RequireAuth roles={['parishioner']}><AppointmentsPage /></RequireAuth>} />
