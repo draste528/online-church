@@ -18,8 +18,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Item
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1/search", tags=["Search"])
+router = APIRouter(prefix="/api/v1/search", tags=["Search"], responses=errors(503))
 
 MAX_WORDS = 8
 SNIPPET_CHARS = 160
@@ -89,6 +90,7 @@ def search(
     size: int = Query(default=12, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> SearchResult:
+    """Shop items that contain every word of `q`, with filters, sorting and paging."""
     words = split_words(q)
     if not words:
         raise HTTPException(status_code=422, detail="Введите хотя бы одно слово для поиска.")
