@@ -16,6 +16,8 @@
 | `POST /api/v1/donations` | да | да | да | да | `test_access_matrix[POST /api/v1/donations]` |
 | `POST /api/v1/chats/messages` | да | да | да | да | `test_access_matrix[POST /api/v1/chats/messages]` |
 | `POST /api/v1/auth/register`, `/login` | да | да | да | да | `test_access_matrix[POST …/register]`, `[POST …/login]` |
+| `POST /api/v1/auth/verify-email` | да | да | да | да | `test_access_matrix[POST …/verify-email]`, `test_email_verification.py` |
+| `POST /api/v1/auth/resend-verification` | 401 | да | да | да | `test_access_matrix[POST …/resend-verification]` |
 | `POST /api/v1/auth/refresh`, `/logout` | по cookie | по cookie | по cookie | по cookie | `test_refresh_without_a_cookie_is_refused`, `test_logout_without_a_cookie_is_harmless`, `test_auth_bypass.py` §4 |
 | `GET /api/v1/auth/me` | 401 | только свой | только свой | только свой | `test_access_matrix[GET …/me]` |
 | `PATCH /api/v1/auth/me` | 401 | только свой | только свой | только свой | `test_access_matrix[PATCH …/me]`, `test_auth_bypass.py` §5 |
@@ -25,7 +27,7 @@
 | `GET /api/v1/priests`, `GET /api/v1/appointments/slots` | 401 | да | да | да | `test_access_matrix[GET …/priests]`, `[GET …/slots]` |
 | `POST /api/v1/appointments/slots`, `DELETE …/slots/{id}` | 401 | 403 | только свои (чужой: 404) | 403 | `test_access_matrix[… /slots]`, `test_appointments.py` |
 | `GET /api/v1/appointments` | 401 | только свои | только назначенные ему | 403 | `test_access_matrix[GET …/appointments]`, `test_appointments.py` |
-| `POST /api/v1/appointments` | 401 | да | 403 | 403 | `test_access_matrix[POST …/appointments]` |
+| `POST /api/v1/appointments` | 401 | да, если email подтверждён | 403 | 403 | `test_access_matrix[POST …/appointments]` |
 | `PATCH /api/v1/appointments/{id}` | 401 | 403 | только назначенные ему (чужая: 404) | 403 | `test_access_matrix[PATCH …/appointments/{id}]`, `test_appointments.py` |
 | Остальные методы на этих адресах (`DELETE`, `PUT`, `GET /donations`…) | 405 | 405 | 405 | 405 | `test_other_http_methods_are_not_served` |
 
