@@ -14,12 +14,13 @@ from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from ..core.security import as_utc, get_current_user, require_role, utcnow
+from ..core.security import get_current_user, require_role, utcnow
 from ..db import get_db
 from ..models import Appointment, AppointmentSlot, User
 from .auth import field_error
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1", tags=["Appointments"])
+router = APIRouter(prefix="/api/v1", tags=["Appointments"], responses=errors(401, 503))
 log = logging.getLogger(__name__)
 
 MOSCOW = timezone(timedelta(hours=3))
@@ -103,8 +104,8 @@ def _not_found(message: str) -> HTTPException:
 def _appointment_out(item: Appointment) -> AppointmentOut:
     return AppointmentOut(
         appointment_id=item.appointment_id,
-        scheduled_at=as_utc(item.scheduled_at),
-        created_at=as_utc(item.created_at),
+        scheduled_at=item.scheduled_at,
+        created_at=item.created_at,
         appointment_type=item.appointment_type,
         status=item.status,
         notes=item.notes,
@@ -169,12 +170,12 @@ def list_slots(
     if user.user_id != priest_id:
         query = query.where(~taken, AppointmentSlot.scheduled_at > utcnow())
     return [
-        SlotOut(slot_id=slot.slot_id, scheduled_at=as_utc(slot.scheduled_at), is_free=not is_taken)
+        SlotOut(slot_id=slot.slot_id, scheduled_at=slot.scheduled_at, is_free=not is_taken)
         for slot, is_taken in db.execute(query)
     ]
 
 
-@router.post("/appointments/slots", response_model=SlotOut, status_code=201)
+@router.post("/appointments/slots", response_model=SlotOut, status_code=201, responses=errors(403, 409))
 def open_slot(payload: SlotIn, db: Session = Depends(get_db), priest: User = Depends(require_role("priest"))):
     """Priest only. Open a half-hour slot (hh:00 or hh:30) in the future, at most BOOKING_DAYS days ahead."""
     now = utcnow()
@@ -196,7 +197,7 @@ def open_slot(payload: SlotIn, db: Session = Depends(get_db), priest: User = Dep
     return SlotOut(slot_id=slot.slot_id, scheduled_at=starts_at, is_free=True)
 
 
-@router.delete("/appointments/slots/{slot_id}", status_code=204)
+@router.delete("/appointments/slots/{slot_id}", status_code=204, responses=errors(403, 404, 409))
 def close_slot(slot_id: uuid.UUID, db: Session = Depends(get_db), priest: User = Depends(require_role("priest"))):
     """Priest only. Close one's own free slot; somebody else's slot is 404."""
     slot = db.scalar(
@@ -213,15 +214,19 @@ def close_slot(slot_id: uuid.UUID, db: Session = Depends(get_db), priest: User =
     log.info("Appointment slot closed: id=%s priest=%s", slot_id, priest.user_id)
 
 
-@router.post("/appointments", response_model=AppointmentCreated, status_code=201)
+@router.post("/appointments", response_model=AppointmentCreated, status_code=201, responses=errors(403, 404, 409))
 def create_appointment(
     payload: AppointmentIn,
     idempotency_key: Annotated[uuid.UUID, Header(description="A new UUID per booking; the same one on a retry")],
     db: Session = Depends(get_db),
     user: User = Depends(require_role("parishioner")),
 ):
-    """Parishioner only. Book an open slot. Repeating the request with the same Idempotency-Key returns the first
-    result and books nothing; the same key with another body is 409."""
+    """Parishioner with a verified email only. Book an open slot. Repeating the request with the same
+    Idempotency-Key returns the first result and books nothing; the same key with another body is 409."""
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=403, detail={"code": "EMAIL_NOT_VERIFIED", "message": "Сначала подтвердите email."}
+        )
     # The row lock serialises bookings of one slot. A repeat sent in parallel waits here for the first request,
     # so the key is looked up only after the lock.
     slot = db.scalar(
@@ -242,7 +247,7 @@ def create_appointment(
     if first is not None:
         same = (
             first.priest_id == payload.priest_id
-            and as_utc(first.scheduled_at) == payload.scheduled_at
+            and first.scheduled_at == payload.scheduled_at
             and first.appointment_type == payload.appointment_type
             and first.notes == payload.notes
         )
@@ -251,7 +256,7 @@ def create_appointment(
         return AppointmentCreated(appointment_id=first.appointment_id)
     if slot is None:
         raise _not_found("Слот или священник не найден.")
-    if as_utc(slot.scheduled_at) <= utcnow():
+    if slot.scheduled_at <= utcnow():
         raise field_error("scheduled_at", "Это время уже прошло.")
     if db.scalar(select(_slot_taken()).select_from(AppointmentSlot).where(AppointmentSlot.slot_id == slot.slot_id)):
         raise _conflict("SLOT_TAKEN", "Это время уже занято.")
@@ -280,7 +285,7 @@ def create_appointment(
     return AppointmentCreated(appointment_id=appointment.appointment_id)
 
 
-@router.get("/appointments", response_model=AppointmentPage)
+@router.get("/appointments", response_model=AppointmentPage, responses=errors(403))
 def list_appointments(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
@@ -301,7 +306,7 @@ def list_appointments(
     return AppointmentPage(items=[_appointment_out(item) for item in items], total=total, limit=limit, offset=offset)
 
 
-@router.patch("/appointments/{appointment_id}", response_model=AppointmentOut)
+@router.patch("/appointments/{appointment_id}", response_model=AppointmentOut, responses=errors(403, 404, 409))
 def change_appointment_status(
     appointment_id: uuid.UUID,
     change: AppointmentStatusIn,
@@ -317,7 +322,7 @@ def change_appointment_status(
     )
     if item is None:
         raise _not_found("Запись не найдена.")
-    now, starts_at = utcnow(), as_utc(item.scheduled_at)
+    now, starts_at = utcnow(), item.scheduled_at
     if change.status == "completed":
         allowed = item.status == "approved" and now >= starts_at + SLOT_LENGTH
     else:

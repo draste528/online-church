@@ -58,6 +58,13 @@ services:
       - PASSWORD_MIN_LENGTH=${PASSWORD_MIN_LENGTH:-10}
       # Empty = false in development, true in production.
       - COOKIE_SECURE=${COOKIE_SECURE:-}
+      # Verification letters. Without SMTP_HOST the link is written to the backend log (development only).
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     depends_on:
       postgres_dwh:
         condition: service_healthy

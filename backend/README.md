@@ -33,6 +33,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 
 - **Пароли** хешируются Argon2id (`pwdlib`). Требования: от `PASSWORD_MIN_LENGTH` (10) до 128 символов, буква и цифра, не совпадает с email или именем пользователя и не входит в `app/data/common_passwords.txt` (всё без учёта регистра). Хеши bcrypt, сохранённые до BE-006, принимаются и при входе заменяются на Argon2id.
 - **Email** хранится в нижнем регистре; email и имя пользователя уникальны без учёта регистра (для имени — уникальный индекс на `lower(username)`, чтобы одновременные «Olga» и «olga» не прошли обе).
+- **Подтверждение email**: после регистрации уходит письмо (`app/services/mail.py`, настройки `SMTP_*`) со ссылкой `FRONTEND_URL/verify-email#<токен>` на 24 часа. Токен — JWT с отдельным `aud`, в БД не хранится и для входа не годится. До подтверждения можно входить и пользоваться сайтом, но нельзя записаться к священнику (`403 EMAIL_NOT_VERIFIED`). Без `SMTP_HOST` в разработке ссылка пишется в лог, в production — ошибка в лог без ссылки. Администратор из `create_admin` и аккаунты, созданные до миграции `09`, считаются подтверждёнными.
 - **Access-токен** — JWT (`JWT_ALGORITHM`, по умолчанию HS256), подписанный `JWT_SECRET`, с `sub`, `role`, `iat`, `exp`, `jti`, `iss`, `aud`; живёт `ACCESS_TOKEN_MINUTES` (15 мин). При `ENVIRONMENT=production` без `JWT_SECRET` backend не стартует; в разработке без него берётся случайный секрет процесса (входы сбрасываются при перезапуске). Docker Compose требует секрет всегда.
 - **Refresh-токен** — случайная строка в cookie `refresh_token` (`HttpOnly; SameSite=Strict; Path=/api/v1/auth`, `Secure` по `COOKIE_SECURE`), живёт `REFRESH_TOKEN_DAYS` (7 дней). В `refresh_tokens` хранится только SHA-256. Каждый `/auth/refresh` отзывает токен и выдаёт новый в той же семье (`family_id`); повторно пришедший отозванный токен отзывает всю семью. Отозванные строки хранятся до истечения срока, чтобы повтор можно было распознать.
 - **Перебор паролей**: после `LOGIN_MAX_ATTEMPTS` (5) неудач подряд аккаунт блокируется на `LOGIN_LOCK_MINUTES` (15 мин) — `423`; счётчик и `locked_until` в таблице `users`. Плюс лимит `AUTH_RATE_LIMIT_PER_MINUTE` (20) запросов в минуту с одного IP на все `/auth/*` — `429`; этот счётчик в памяти процесса (TODO: Redis для нескольких экземпляров). За reverse proxy запускайте uvicorn с `--proxy-headers --forwarded-allow-ips=<адрес прокси>`, иначе все клиенты будут с одного IP.
@@ -40,9 +41,9 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - **Аналитика регистраций**: необязательные поля профиля (согласие, год рождения, город, источник, язык, UTM-метки, домен реферера, тип устройства) — см. [docs/API.md](../docs/API.md#авторизация). Год рождения и город хранятся только при `analytics_consent=true` (ограничение `ck_users_demographics_consent`).
 - **Роль и признак удаления** берутся из БД при каждом запросе (`role` в токене — только для клиента): смена роли или удаление пользователя действуют сразу.
 - При регистрации роль всегда `parishioner`; лишние поля (`role`, `is_deleted`, ...) — `422`. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
-- **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся.
+- **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся (исключение — ссылка подтверждения в разработке без `SMTP_HOST`).
 
-Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/06_appointment_metrics.sql`, `analytics/sql/07_auth_accounts.sql` и `analytics/sql/08_appointment_slots.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
+Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/06_appointment_metrics.sql`, `analytics/sql/07_auth_accounts.sql`, `analytics/sql/08_appointment_slots.sql` и `analytics/sql/09_email_verification.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
 
 Защита эндпоинтов:
 ```python
@@ -106,6 +107,7 @@ erDiagram
         timestamptz created_at
         timestamptz last_seen
         boolean is_deleted
+        timestamptz email_verified_at "NULL до подтверждения"
         boolean analytics_consent
         smallint birth_year "только с согласием"
         varchar city "только с согласием"
@@ -202,6 +204,7 @@ erDiagram
 | POST | `/api/v1/auth/refresh`, `/api/v1/auth/logout` | новый access-токен по cookie; выход |
 | GET, PATCH | `/api/v1/auth/me` | профиль текущего пользователя: чтение и изменение (любая роль) |
 | POST | `/api/v1/auth/change-password` | смена пароля (любая роль) |
+| POST | `/api/v1/auth/verify-email`, `/api/v1/auth/resend-verification` | подтверждение email и повторное письмо |
 | PATCH | `/api/v1/users/{user_id}/role` | смена роли (admin) |
 | GET | `/api/v1/items` | каталог лавки |
 | POST | `/api/v1/treby` | подача записки |
