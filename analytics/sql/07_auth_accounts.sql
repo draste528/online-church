@@ -1,6 +1,6 @@
 -- Accounts and authorization (BE-006): brings an existing database to the schema in docs/church_db_init.sql.
 -- A new database gets it from church_db_init.sql directly. Safe to run repeatedly; existing sessions survive.
---   docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/06_auth_accounts.sql
+--   docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/07_auth_accounts.sql
 -- Run 05_users_registration_profile.sql first on a database that is older than PR #10.
 
 -- Brute-force protection and last login

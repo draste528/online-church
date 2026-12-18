@@ -42,7 +42,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - При регистрации роль всегда `parishioner`; лишние поля (`role`, `is_deleted`, ...) — `422`. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 - **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся.
 
-Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/06_auth_accounts.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
+Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — `analytics/sql/05_users_registration_profile.sql` (если база старше PR #10), затем `analytics/sql/07_auth_accounts.sql` — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
 
 Защита эндпоинтов:
 ```python
