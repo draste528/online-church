@@ -70,6 +70,17 @@ test('network failure does not revoke the session', async () => {
   finally { globalThis.fetch = original; }
 });
 
+test('another service gets the same access token on its own address', async () => {
+  const api = await client();
+  api.connectAuth({ token: () => 'access', accept() {}, expire() {} });
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([url, new Headers(init.headers).get('Authorization')]); return json(200); };
+  try {
+    await api.authenticatedFetch('/api/v1/analytics/summary', {}, 'https://analytics.test');
+    assert.deepEqual(calls, [['https://analytics.test/api/v1/analytics/summary', 'Bearer access']]);
+  } finally { globalThis.fetch = original; }
+});
 test('redirect rejects external, protocol-relative and backslash paths', async () => {
   globalThis.window = { location: { origin: 'https://church.test' } };
   const { safeNext } = await moduleFrom('../src/auth/redirect.ts');

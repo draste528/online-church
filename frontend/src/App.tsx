@@ -6,6 +6,7 @@ import { ChatPage } from './pages/ChatPage';
 import { DonatePage } from './pages/DonatePage';
 import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
+import { AnalyticsDashboard } from './pages/AnalyticsDashboard';
 import { LibraryPage } from './pages/LibraryPage';
 import { ShopPage } from './pages/ShopPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -55,6 +56,7 @@ export const App: React.FC = () => (
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/orders" element={<OrderTrackingPage />} />
           <Route path="/orders/:orderId" element={<OrderTrackingPage />} />
+          <Route path="/analytics" element={<RequireAuth roles={['admin']}><AnalyticsDashboard /></RequireAuth>} />
           <Route path="/forgiveness" element={<ForgivenessPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/chat" element={<ChatPage />} />
