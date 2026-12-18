@@ -84,3 +84,8 @@ test('password rules match SCRUM-30 length, letters, digits and identity', async
   assert.equal(passwordIssue('Username123', '', 'username123'), 'identity_rule');
   assert.equal(passwordIssue('Приход2026!'), undefined);
 });
+test('username rule matches the backend: 3-30 Latin letters, digits, _ . -', async () => {
+  const { usernameIssue } = await moduleFrom('../src/auth/validation.ts');
+  for (const value of ['ab', 'a'.repeat(31), 'Ольга', 'with space', 'olga\n']) assert.equal(usernameIssue(value), 'username_rule', value);
+  for (const value of ['abc', 'a'.repeat(30), 'Olga_1.2-3']) assert.equal(usernameIssue(value), undefined, value);
+});

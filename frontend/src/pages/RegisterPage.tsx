@@ -51,7 +51,7 @@ export function RegisterPage() {
   }
   const translated = Object.fromEntries(Object.entries(errors).map(([key, value]) => [key, m.auth[value]]));
   return <section className="auth-page auth-page-wide"><h1>{m.auth.register}</h1>{AUTH_MOCK && <p className="auth-notice">{m.auth.mock}</p>}<form className="auth-form" onSubmit={submit} aria-busy={busy}>
-    <div className="auth-grid"><Field name="username" label={m.auth.username} autoComplete="username" required minLength={3} maxLength={50} error={translated.username} /><Field name="email" label={m.auth.email} type="email" autoComplete="email" required maxLength={255} error={translated.email} />
+    <div className="auth-grid"><Field name="username" label={m.auth.username} autoComplete="username" required minLength={3} maxLength={30} error={translated.username} /><Field name="email" label={m.auth.email} type="email" autoComplete="email" required maxLength={255} error={translated.email} />
     <Field name="first_name" label={m.auth.first_name} autoComplete="given-name" maxLength={100} error={translated.first_name} /><Field name="last_name" label={m.auth.last_name} autoComplete="family-name" maxLength={100} error={translated.last_name} /></div>
     <PasswordField name="password" label={m.auth.password} autoComplete="new-password" required strength error={translated.password} />
     <PasswordField name="confirm" label={m.auth.confirm} autoComplete="new-password" required error={translated.confirm} />
