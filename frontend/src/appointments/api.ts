@@ -99,8 +99,18 @@ export function getSlots(priestId: string, date: string, signal?: AbortSignal): 
   return request(`/appointments/slots?${query}`, { signal });
 }
 
-export function getAppointments(signal?: AbortSignal): Promise<AppointmentPage> {
-  return request('/appointments?limit=100&offset=0', { signal });
+export async function getAppointments(signal?: AbortSignal): Promise<Appointment[]> {
+  const items: Appointment[] = [];
+  const limit = 100;
+  let offset = 0;
+  while (true) {
+    const page = await request<AppointmentPage>(
+      `/appointments?limit=${limit}&offset=${offset}`, { signal },
+    );
+    items.push(...page.items);
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.total) return items;
+  }
 }
 
 export function createAppointment(

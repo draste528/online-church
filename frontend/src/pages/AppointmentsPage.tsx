@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { createAppointment, getAppointments, getPriests, getSlots, type AppointmentType, type Priest, type Slot } from '../appointments/api';
+import { createAppointment, getPriests, getSlots, type AppointmentType, type Priest, type Slot } from '../appointments/api';
 import { appointmentErrorKey, formatAppointmentDate, localDateInMoscow, personName, shiftDate, type AppointmentErrorKey } from '../appointments/presentation';
 import { useI18n } from '../i18n';
 
@@ -22,7 +22,7 @@ export function AppointmentsPage() {
   const [confirmation, setConfirmation] = useState(false);
   const [pendingRetry, setPendingRetry] = useState(false);
   const lock = useRef(false);
-  const attempt = useRef<{ fingerprint: string; key: string; value: { priest_id: string; scheduled_at: string; appointment_type: AppointmentType } } | null>(null);
+  const attempt = useRef<{ key: string; value: Parameters<typeof createAppointment>[0] } | null>(null);
   const selection = useRef({ priestId, date });
   selection.current = { priestId, date };
   const generation = useRef(0);
@@ -72,32 +72,33 @@ export function AppointmentsPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current) return;
-    const selected = slots.find(item => item.slot_id === slotId);
-    if (!pendingRetry && (!priestId || !date || !selected)) { setFieldError(true); return; }
-    const value = pendingRetry && attempt.current
-      ? attempt.current.value
-      : { priest_id: priestId, scheduled_at: selected!.scheduled_at, appointment_type: type };
-    const fingerprint = JSON.stringify(value);
-    if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID(), value };
+    if (!attempt.current) {
+      const selected = slots.find(item => item.slot_id === slotId);
+      if (!priestId || !date || !selected) { setFieldError(true); return; }
+      attempt.current = {
+        key: crypto.randomUUID(),
+        value: { priest_id: priestId, scheduled_at: selected.scheduled_at, appointment_type: type },
+      };
+    }
+    const { value, key } = attempt.current;
     lock.current = true; setBusy(true); setError(null); setFieldError(false); setConfirmation(false);
     try {
-      await createAppointment(value, attempt.current.key);
+      await createAppointment(value, key);
       attempt.current = null;
       setPendingRetry(false);
       setConfirmation(true);
       setSlotId('');
-      await Promise.all([refreshSlots(priestId, date)]);
+      await refreshSlots(priestId, date);
     } catch (reason) {
       const key = appointmentErrorKey(reason);
       setError(key);
-      if (key === 'network' || key === 'unavailable') setPendingRetry(true);
+      const retryable = key === 'network' || key === 'unavailable';
+      setPendingRetry(retryable);
+      if (!retryable) attempt.current = null;
       if (key === 'slotTaken' || key === 'conflict') {
-        attempt.current = null;
-        setPendingRetry(false);
-        await Promise.all([refreshSlots(priestId, date), getAppointments().catch(() => undefined)]);
+        await refreshSlots(priestId, date);
         setSlotId('');
       }
-      // A network error or 503 retains the exact key and body for a safe retry.
     } finally { lock.current = false; setBusy(false); }
   }
 

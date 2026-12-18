@@ -29,11 +29,11 @@ export function CabinetAppointmentsPage() {
     const id = ++generation.current;
     setLoading(true); if (!preserveError) setError(null);
     try {
-      const [page, ownSlots] = await Promise.all([
+      const [appointments, ownSlots] = await Promise.all([
         getAppointments(signal),
         isPriest && user?.user_id ? getSlots(user.user_id, date, signal) : Promise.resolve([] as Slot[]),
       ]);
-      if (id === generation.current && !signal?.aborted) { setItems(page.items); setSlots(ownSlots); }
+      if (id === generation.current && !signal?.aborted) { setItems(appointments); setSlots(ownSlots); }
     } catch (reason) {
       if (id === generation.current && !signal?.aborted && !(reason instanceof Error && reason.name === 'AbortError')) setError(appointmentErrorKey(reason));
     } finally {
