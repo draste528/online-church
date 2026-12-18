@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from .api import appointment_analytics, appointments, auth, chat, donations, items, orders, users
+from .api import appointment_analytics, appointments, auth, chat, donations, items, orders, search, users
 from .config import (
     APP_VERSION,
     CHAT_PROVIDERS,
@@ -142,6 +142,7 @@ async def database_error_handler(request: Request, exc: SQLAlchemyError):
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(items.router)
+app.include_router(search.router)
 app.include_router(orders.router)
 app.include_router(chat.router)
 app.include_router(donations.router)
