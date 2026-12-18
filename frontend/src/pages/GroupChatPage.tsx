@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { authFetch } from '../api';
+import { useAuth } from '../auth/AuthProvider';
 import { API_URL } from '../config';
 import '../group-chat.css';
 
@@ -8,25 +10,18 @@ type ChatEvent = { type: 'presence' | 'message' | 'error'; id?: string; author?:
 const MAX_LENGTH = 2000;
 const MAX_MESSAGES = 100;
 
-function guestName(): string {
-  try {
-    const stored = sessionStorage.getItem('cyberchurch_guest_name');
-    if (stored) return stored;
-    const generated = 'Гость ' + Math.floor(1000 + Math.random() * 9000);
-    sessionStorage.setItem('cyberchurch_guest_name', generated);
-    return generated;
-  } catch { return 'Гость'; }
-}
-function makeWsUrl(name: string): string {
+const CLOSE_UNAUTHORIZED = 4401; // group_chat.py: the access token is missing or has expired
+
+function makeWsUrl(): string {
   const url = new URL(API_URL);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.pathname = '/ws/group';
-  url.search = new URLSearchParams({ name }).toString();
   return url.href;
 }
 
 export const GroupChatPage: React.FC = () => {
-  const [name] = useState(guestName);
+  const { user, accessToken } = useAuth();
+  const name = user?.username ?? '';
   const [connection, setConnection] = useState<Connection>('connecting');
   const [count, setCount] = useState(0);
   const [messages, setMessages] = useState<ChatEvent[]>([]);
@@ -43,24 +38,28 @@ export const GroupChatPage: React.FC = () => {
     const connect = () => {
       if (stopped) return;
       setConnection('connecting');
-      const ws = new WebSocket(makeWsUrl(name));
+      const ws = new WebSocket(makeWsUrl());
       active = ws;
       socket.current = ws;
-      ws.onopen = () => { attempts = 0; setConnection('online'); setError(''); };
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: accessToken }));
       ws.onmessage = (e: MessageEvent<string>) => {
         try {
           const payload = JSON.parse(e.data) as ChatEvent;
-          if (payload.type === 'presence' && typeof payload.online === 'number') setCount(payload.online);
+          if (payload.type === 'presence' && typeof payload.online === 'number') {
+            attempts = 0; setConnection('online'); setError(''); setCount(payload.online); // the first one means: signed in
+          }
           else if (payload.type === 'message' && typeof payload.text === 'string') {
             setMessages(old => [...old, payload].slice(-MAX_MESSAGES));
           } else if (payload.type === 'error') setError(payload.text ?? 'Ошибка отправки');
         } catch { setError('Некорректный ответ сервера'); }
       };
       ws.onerror = () => setError('Не удалось установить соединение');
-      ws.onclose = () => {
+      ws.onclose = (e: CloseEvent) => {
         if (stopped) return;
         socket.current = null;
         setConnection('offline');
+        // Refreshes an expired token (the new one restarts this effect) or sends the user to the login page.
+        if (e.code === CLOSE_UNAUTHORIZED) void authFetch('/api/v1/auth/me').catch(() => undefined);
         const delay = Math.min(1000 * 2 ** Math.min(attempts++, 4), 15000);
         retry = setTimeout(connect, delay);
       };
@@ -75,7 +74,7 @@ export const GroupChatPage: React.FC = () => {
         active.close();
       }
     };
-  }, [name]);
+  }, [accessToken]);
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
   const submit = (event: React.FormEvent) => {

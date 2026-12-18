@@ -59,7 +59,7 @@ export const App: React.FC = () => (
           <Route path="/forgiveness" element={<ForgivenessPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/chat" element={<ChatPage />} />
-          <Route path="/group-chat" element={<GroupChatPage />} />
+          <Route path="/group-chat" element={<RequireAuth><GroupChatPage /></RequireAuth>} />
           <Route path="/donate" element={<DonatePage />} />
           <Route path="/donations" element={<Navigate to="/donate" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
