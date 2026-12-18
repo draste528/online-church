@@ -2,3 +2,5 @@ pydantic>=2.6.4
 pandas>=2.2.1
 pytest>=8.1.1
 python-dateutil>=2.9.0
+# Checks the access tokens issued by the backend (admin-only reports).
+PyJWT>=2.8.0

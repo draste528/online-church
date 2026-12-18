@@ -1,12 +1,15 @@
 from datetime import date
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import text
 
 from analytics.src.db import get_engine
+from analytics.src.security import require_admin
 
-router = APIRouter(prefix="/api/v1/analytics", tags=["Analytics & Datamarts"])
+router = APIRouter(
+    prefix="/api/v1/analytics", tags=["Analytics & Datamarts"], dependencies=[Depends(require_admin)]
+)
 engine = get_engine()
 
 

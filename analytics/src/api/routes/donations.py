@@ -91,6 +91,7 @@ def build_summary(df: pd.DataFrame, tz: ZoneInfo) -> DonationSummary:
     )
 
 
+# Public on purpose: the donation page shows these totals to guests.
 @router.get("/summary", response_model=DonationSummary)
 def get_donations_summary(engine: Engine = Depends(get_engine)):
     """Total, count, average, per-fund totals and the hour-of-day distribution of completed donations."""
