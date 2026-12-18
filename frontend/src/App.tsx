@@ -6,6 +6,7 @@ import { ChatPage } from './pages/ChatPage';
 import { DonatePage } from './pages/DonatePage';
 import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
+import { AnalyticsDashboard } from './pages/AnalyticsDashboard';
 import { LibraryPage } from './pages/LibraryPage';
 import { ShopPage } from './pages/ShopPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
@@ -15,7 +16,6 @@ import { RequireAuth } from './auth/RequireAuth';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CabinetPage } from './pages/CabinetPage';
-import { AnalyticsDashboard } from './pages/AnalyticsDashboard';
 
 const RouteTracker: React.FC = () => {
   const location = useLocation();
