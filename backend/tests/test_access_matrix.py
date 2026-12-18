@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import User
-from backend.app.security import login_throttle
 
 AUTH = "/api/v1/auth"
 PASSWORD = "Str0ngPass!"
@@ -35,6 +34,8 @@ MATRIX = [
     ("GET", "/api/v1/items/categories", None, EVERYONE),
     ("GET", "/api/v1/items/{id}", None, EVERYONE),
     ("POST", "/api/v1/orders", {}, EVERYONE),
+    ("GET", "/api/v1/orders/{id}", None, EVERYONE),
+    ("PATCH", "/api/v1/orders/{id}/status", {"status": "assembling"}, {PRIEST, ADMIN}),
     ("POST", "/api/v1/donations", {}, EVERYONE),
     ("POST", "/api/v1/chats/messages", {}, EVERYONE),
     ("POST", f"{AUTH}/register", {}, EVERYONE),
@@ -44,6 +45,13 @@ MATRIX = [
     ("POST", f"{AUTH}/change-password", {"current_password": "x", "new_password": "y"}, SIGNED_IN),
     ("PATCH", "/api/v1/users/{id}/role", {"role": "parishioner"}, {ADMIN}),
     ("GET", "/api/v1/analytics/appointments/summary", None, {ADMIN}),
+    ("GET", "/api/v1/priests", None, SIGNED_IN),
+    ("GET", "/api/v1/appointments/slots", None, SIGNED_IN),
+    ("POST", "/api/v1/appointments/slots", {}, {PRIEST}),
+    ("DELETE", "/api/v1/appointments/slots/{id}", None, {PRIEST}),
+    ("GET", "/api/v1/appointments", None, {PARISHIONER, PRIEST}),
+    ("POST", "/api/v1/appointments", {}, {PARISHIONER}),
+    ("PATCH", "/api/v1/appointments/{id}", {"status": "approved"}, {PRIEST}),
 ]
 # They are decided by the refresh_token cookie, not by a role: see the two tests at the end.
 COOKIE_ROUTES = {("POST", f"{AUTH}/refresh"), ("POST", f"{AUTH}/logout")}
@@ -51,7 +59,7 @@ COOKIE_ROUTES = {("POST", f"{AUTH}/refresh"), ("POST", f"{AUTH}/logout")}
 
 @pytest.fixture(autouse=True)
 def database():
-    """A fresh in-memory SQLite database and an empty failed-login counter for every test."""
+    """A fresh in-memory SQLite database for every test."""
     engine = make_engine("sqlite://")
     init_db(engine, seed=False)
 
@@ -60,7 +68,6 @@ def database():
             yield session
 
     app.dependency_overrides[get_db] = override_db
-    login_throttle.clear()
     yield engine
     app.dependency_overrides.pop(get_db, None)
     engine.dispose()
@@ -68,7 +75,7 @@ def database():
 
 @pytest.fixture()
 def client():
-    return TestClient(app, base_url="https://testserver")  # https: the refresh cookie is Secure
+    return TestClient(app, base_url="https://testserver")  # https: works for a Secure refresh cookie too
 
 
 def register(client: TestClient) -> dict:
