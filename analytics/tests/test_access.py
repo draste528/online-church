@@ -1,5 +1,8 @@
 """SEC-01: who may read the reports, and what the anonymous telemetry endpoint accepts."""
+import json
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import jwt
 import pytest
@@ -114,6 +117,27 @@ def test_reports_stay_closed_without_a_proper_secret(client, monkeypatch, secret
 )
 def test_session_values_out_of_bounds_are_422(client, bad):
     assert client.post(SESSIONS, json={**SESSION, **bad}).status_code == 422
+
+
+def test_a_browser_beacon_is_stored(client, monkeypatch):
+    """sessionTracker.ts: navigator.sendBeacon(url, JSON.stringify(payload)) arrives as text/plain."""
+    stored = []
+
+    class Engine:
+        def begin(self):
+            return nullcontext(SimpleNamespace(execute=lambda query, params: stored.append(params)))
+
+    monkeypatch.setattr(sessions_route, "get_engine", Engine)
+    payload = {**SESSION, "duration_seconds": 300, "pages_visited": ["/", "/shop"], "total_donated": 5,
+               "total_ordered": 0, "chat_questions_count": 3, "candles_lit_count": 1, "language": "ru"}
+    res = client.post(SESSIONS, content=json.dumps(payload), headers={"Content-Type": "text/plain;charset=UTF-8"})
+    assert res.status_code == 201, res.text
+    assert stored[0]["pages_visited"] == ["/", "/shop"] and stored[0]["chat_messages_count"] == 3
+
+
+@pytest.mark.parametrize("body", ["", "not json", "[]", json.dumps({**SESSION, "total_donated": float("nan")})])
+def test_a_malformed_session_is_422(client, body):
+    assert client.post(SESSIONS, content=body).status_code == 422
 
 
 def test_session_writes_are_rate_limited(client, monkeypatch):

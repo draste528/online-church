@@ -1,6 +1,8 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from analytics.src.db import get_engine
@@ -11,8 +13,23 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/analytics/sessions", tags=["Session Analytics"])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_sessions)])
-def record_session(payload: RawSessionRecord):
+async def session_body(request: Request) -> RawSessionRecord:
+    """Parse the body as JSON whatever its Content-Type: navigator.sendBeacon() sends a string as text/plain,
+    which FastAPI would refuse."""
+    try:
+        return RawSessionRecord.model_validate_json(await request.body())
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        raise RequestValidationError([{**error, "loc": ("body", *error["loc"])} for error in errors]) from None
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_sessions)],
+    openapi_extra={"requestBody": {"content": {"application/json": {"schema": RawSessionRecord.model_json_schema()}}}},
+)
+def record_session(payload: RawSessionRecord = Depends(session_body)):
     """Stores or updates session activity from frontend heartbeat/unload."""
     query = text("""
         INSERT INTO analytics_user_sessions (

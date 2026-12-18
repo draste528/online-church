@@ -306,7 +306,7 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
 | GET | `/api/v1/analytics/orders/summary?days=14&top=5` | admin | статистика заказов лавки (см. ниже) |
 | GET | `/api/v1/analytics/registrations/summary?days=30&min_group=5` | admin | кто регистрируется: динамика, каналы, устройства, возраст и город (с согласием), активация — см. [registration-analytics.md](registration-analytics.md) |
 | GET | `/api/v1/analytics/sessions/summary` | admin | сводка по сессиям посетителей |
-| POST | `/api/v1/analytics/sessions` | все | запись сессии из браузера; `422` — значения вне допустимых границ, `429` + `Retry-After` — больше `SESSIONS_RATE_LIMIT_PER_MINUTE` (30) запросов в минуту с одного IP |
+| POST | `/api/v1/analytics/sessions` | все | запись сессии из браузера (JSON, в том числе `text/plain` от `navigator.sendBeacon`); существующей базе нужна миграция `analytics/sql/04_user_sessions_schema.sql`; `422` — значения вне допустимых границ, `429` + `Retry-After` — больше `SESSIONS_RATE_LIMIT_PER_MINUTE` (30) запросов в минуту с одного IP |
 | GET | `/health` | все | проверка работоспособности |
 
 ### GET `/api/v1/analytics/donations/summary`
