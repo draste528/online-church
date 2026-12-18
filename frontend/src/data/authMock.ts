@@ -28,7 +28,7 @@ export async function authMock(path: string, init: RequestInit): Promise<Respons
     if (user) return reply(409);
     passwordHash = await digest(data.password);
     const { password: _password, ...profile } = data;
-    user = { ...profile, user_id: crypto.randomUUID(), email: data.email.toLowerCase(), role: 'parishioner', email_verified: false };
+    user = { ...profile, user_id: crypto.randomUUID(), email: data.email.toLowerCase(), role: 'parishioner' };
     return reply(201, user);
   }
   if (path === '/login') {
