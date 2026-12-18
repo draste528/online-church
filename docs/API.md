@@ -148,6 +148,16 @@ docker compose exec backend_api python -m backend.app.create_admin --email admin
     "category": "candle", "price": 1.5, "stock_quantity": 200, "image_url": null, "is_available": true }
 ]
 ```
+### GET `/api/v1/search`
+Расширенный поиск по каталогу: в названии или описании должно встретиться каждое слово из `q` (обязателен, 1–100 символов, без учёта регистра).
+Необязательные: `category`, `min_price`, `max_price`, `date_from`, `date_to` (день добавления, UTC), `in_stock`, `sort` (`relevance`, `price_asc`, `price_desc`, `title`, `newest`), `page` (с 1), `size` (1–50, по умолчанию 12).
+```json
+// GET /api/v1/search?q=свеча&category=candle&sort=price_asc&page=1&size=12
+{ "total": 1, "page": 1, "size": 12,
+  "items": [ { "item_id": "...", "title": "Свеча", "snippet": "...", "category": "candle", "price": 2.5, "is_available": true, "created_at": "2026-12-18T09:00:00Z" } ] }
+```
+`422` — пустой запрос, дата «с» позже «по» или минимальная цена больше максимальной.
+
 ### GET `/api/v1/items/categories`
 Категории, в которых есть товары, со счётчиком: `[{ "category": "candle", "count": 3 }]`.
 ### GET `/api/v1/items/{item_id}`
