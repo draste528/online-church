@@ -4,29 +4,20 @@ import { API_URL } from '../config';
 import '../group-chat.css';
 
 type Connection = 'connecting' | 'online' | 'offline';
-type ChatEvent = { type: 'presence' | 'message' | 'error'; id?: string; author?: string; text?: string; at?: string; online?: number };
+type ChatEvent = { type: 'welcome' | 'presence' | 'message' | 'error'; id?: string; author?: string; text?: string; at?: string; online?: number };
 const MAX_LENGTH = 2000;
 const MAX_MESSAGES = 100;
 
-function guestName(): string {
-  try {
-    const stored = sessionStorage.getItem('cyberchurch_guest_name');
-    if (stored) return stored;
-    const generated = 'Гость ' + Math.floor(1000 + Math.random() * 9000);
-    sessionStorage.setItem('cyberchurch_guest_name', generated);
-    return generated;
-  } catch { return 'Гость'; }
-}
-function makeWsUrl(name: string): string {
+function makeWsUrl(): string {
   const url = new URL(API_URL);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.pathname = '/ws/group';
-  url.search = new URLSearchParams({ name }).toString();
+
   return url.href;
 }
 
 export const GroupChatPage: React.FC = () => {
-  const [name] = useState(guestName);
+  const [name,setName] = useState('');
   const [connection, setConnection] = useState<Connection>('connecting');
   const [count, setCount] = useState(0);
   const [messages, setMessages] = useState<ChatEvent[]>([]);
@@ -43,14 +34,15 @@ export const GroupChatPage: React.FC = () => {
     const connect = () => {
       if (stopped) return;
       setConnection('connecting');
-      const ws = new WebSocket(makeWsUrl(name));
+      const ws = new WebSocket(makeWsUrl());
       active = ws;
       socket.current = ws;
       ws.onopen = () => { attempts = 0; setConnection('online'); setError(''); };
       ws.onmessage = (e: MessageEvent<string>) => {
         try {
           const payload = JSON.parse(e.data) as ChatEvent;
-          if (payload.type === 'presence' && typeof payload.online === 'number') setCount(payload.online);
+          if (payload.type === 'welcome' && payload.author) setName(payload.author);
+          else if (payload.type === 'presence' && typeof payload.online === 'number') setCount(payload.online);
           else if (payload.type === 'message' && typeof payload.text === 'string') {
             setMessages(old => [...old, payload].slice(-MAX_MESSAGES));
           } else if (payload.type === 'error') setError(payload.text ?? 'Ошибка отправки');
@@ -75,7 +67,7 @@ export const GroupChatPage: React.FC = () => {
         active.close();
       }
     };
-  }, [name]);
+  }, []);
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
   const submit = (event: React.FormEvent) => {
