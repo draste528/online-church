@@ -1488,7 +1488,7 @@
       "name": "ИИ-консультант",
       "item": [
         {
-          "name": "API-060 Сообщение без ключа (демо) или с ключом",
+          "name": "API-060 Synthetic message in demo mode",
           "event": [
             {
               "listen": "test",
@@ -1769,7 +1769,7 @@
           }
         },
         {
-          "name": "API-073 Запись сессии",
+          "name": "API-073 Record session after migration 04",
           "event": [
             {
               "listen": "test",
@@ -1858,7 +1858,7 @@
           }
         },
         {
-          "name": "API-075 Сводка по сессиям",
+          "name": "API-075 Session summary after migration 04",
           "event": [
             {
               "listen": "test",
