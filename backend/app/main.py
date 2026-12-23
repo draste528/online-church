@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from .api import appointment_analytics, auth, chat, donations, group_chat, items, orders, users
+from .api import appointment_analytics, appointments, auth, chat, donations, group_chat, items, orders, users
 from .config import (
     APP_VERSION,
     CHAT_PROVIDERS,
@@ -105,14 +105,24 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         kind = err.get("type", "")
         msg = RU_MESSAGES.get(kind) or str(err.get("msg", "Invalid value")).removeprefix("Value error, ")
         errors.append({"loc": list(err.get("loc", ())), "msg": msg, "type": kind})
-    log.info("Validation failed for %s %s: fields=%s", request.method, request.url.path, [e["loc"][1:] for e in errors])
+    log.info(
+        "Validation failed for %s %s: fields=%s",
+        request.method,
+        getattr(request.scope.get("route"), "path", "unknown"),
+        [e["loc"][1:] for e in errors],
+    )
     return JSONResponse({"detail": errors}, status_code=422)
 
 
 @app.exception_handler(SQLAlchemyError)
 async def database_error_handler(request: Request, exc: SQLAlchemyError):
     """Shop and orders need the database: answer 503 (not a bare 500) so the UI can show 'service unavailable'."""
-    log.error("Database error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    log.error(
+        "Database error on %s %s: %s",
+        request.method,
+        getattr(request.scope.get("route"), "path", "unknown"),
+        type(exc).__name__,
+    )
     return JSONResponse({"detail": "База данных временно недоступна. Попробуйте позже."}, status_code=503)
 
 
@@ -124,6 +134,7 @@ app.include_router(chat.router)
 app.include_router(group_chat.router)
 app.include_router(donations.router)
 app.include_router(appointment_analytics.router)
+app.include_router(appointments.router)
 
 
 @app.get("/health", tags=["System"])

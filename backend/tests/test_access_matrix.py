@@ -30,6 +30,13 @@ SIGNED_IN = {PARISHIONER, PRIEST, ADMIN}
 
 # (method, path, body, roles allowed to call it). `{id}` is replaced by an id that exists (users) or a random one.
 MATRIX = [
+    ("GET", "/api/v1/priests", None, {PARISHIONER}),
+    ("GET", "/api/v1/appointments", None, {PARISHIONER, PRIEST}),
+    ("POST", "/api/v1/appointments", {}, {PARISHIONER}),
+    ("PATCH", "/api/v1/appointments/{id}", {}, {PRIEST}),
+    ("GET", "/api/v1/appointments/slots", None, {PARISHIONER, PRIEST}),
+    ("POST", "/api/v1/appointments/slots", {}, {PRIEST}),
+    ("DELETE", "/api/v1/appointments/slots/{id}", None, {PRIEST}),
     ("GET", "/health", None, EVERYONE),
     ("GET", "/api/v1/items", None, EVERYONE),
     ("GET", "/api/v1/items/categories", None, EVERYONE),
