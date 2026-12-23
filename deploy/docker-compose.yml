@@ -1,3 +1,4 @@
+name: online-church-project
 services:
   postgres_dwh:
     image: postgres:16-alpine
@@ -7,12 +8,13 @@ services:
       POSTGRES_PASSWORD: church_secret
       POSTGRES_DB: church_dwh
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_church_data:/var/lib/postgresql/data
       - ../docs/church_db_init.sql:/docker-entrypoint-initdb.d/01_church_oltp.sql:ro
       - ../analytics/sql/01_init_dwh.sql:/docker-entrypoint-initdb.d/02_church_dwh.sql:ro
       - ../analytics/sql/03_seed_demo_donations.sql:/docker-entrypoint-initdb.d/03_seed_demo_donations.sql:ro
+      - ../analytics/sql/04_user_sessions_schema.sql:/docker-entrypoint-initdb.d/04_user_sessions_schema.sql:ro
       - ../analytics/sql/06_appointment_metrics.sql:/docker-entrypoint-initdb.d/06_appointment_metrics.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U church_admin -d church_dwh"]
