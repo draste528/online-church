@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, matchRoutes, useLocation } from
 import { Navbar } from './components/Navbar';
 import { I18nProvider, useI18n } from './i18n';
 import { ChatPage } from './pages/ChatPage';
+import { GroupChatPage } from './pages/GroupChatPage';
 import { DonatePage } from './pages/DonatePage';
 import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
@@ -65,6 +66,7 @@ export const App: React.FC = () => (
           <Route path="/forgiveness" element={<ForgivenessPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/group-chat" element={<GroupChatPage />} />
           <Route path="/donate" element={<DonatePage />} />
           <Route path="/donations" element={<Navigate to="/donate" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

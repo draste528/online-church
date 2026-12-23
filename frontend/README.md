@@ -1,5 +1,10 @@
 # Online Church — Frontend
 
+**Старт:** запустите backend на порту 8080, затем из `frontend/` выполните `npm ci` и `npm run dev`. Клиент доступен по `http://localhost:3000`; проверка сборки — `npm run build`.
+
+**Документация:** [общее оглавление](../docs/README.md), [развёртывание и сеть](../docs/deployment.md), [описание backend](../backend/README.md), [контракт API](../api/README.md), [правила Pull Request](../CONTRIBUTING.md).
+
+
 Клиентская часть сервиса «Онлайн-Церковь» (православный приход): каталог церковной лавки, подача записок, пожертвования, запись к священнику, ИИ-консультация, трансляции и аналитический дашборд.
 
 ## Описание проекта
@@ -40,7 +45,7 @@ npm run dev        # http://localhost:3000
 Чтобы добавить язык: создайте `src/i18n/xx.ts` с объектом типа `Messages`, зарегистрируйте его в `LOCALES` (`src/i18n/index.tsx`) и добавьте запись в `LANGUAGES` (`src/config.ts`).
 
 ## Ссылки
-- Прототипы страниц (Figma): `<ссылка на Figma-проект>`
+- [Макет чата в Figma](https://www.figma.com/design/ygk1zwN1MOYbgV3FFwkRA6) (макет относится к интерфейсу чата, не ко всем страницам проекта)
 - Описание API сервера: [docs/API.md](../docs/API.md)
 - Backend: [backend](../backend/README.md)
 

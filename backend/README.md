@@ -1,5 +1,10 @@
 # Online Church — Backend
 
+**Быстрый старт:** клонируйте весь репозиторий и запустите `docker compose up --build -d` из его корня. Проверьте `http://localhost:8080/health` и Swagger UI `http://localhost:8080/docs`. Backend требует секрет `JWT_SECRET`, подробности — в [инструкции развёртывания](../docs/deployment.md).
+
+**Где узнать больше:** [оглавление документации](../docs/README.md), [OpenAPI](../api/README.md), [стек](../docs/adr/ADR-0001-technology-stack.md), [база данных](../docs/database.md), [правила участия](../CONTRIBUTING.md).
+
+
 REST API серверной части сервиса «Онлайн-Церковь» (православный приход): церковная лавка, подача записок (треб), пожертвования, запись к священнику и ИИ-консультант.
 
 ## Описание проекта
@@ -16,7 +21,7 @@ REST API серверной части сервиса «Онлайн-Церко�
 
 ## Запуск
 ```bash
-docker compose up --build        # из корня репозитория
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build        # из корня репозитория
 # API:     http://localhost:8080
 # Swagger: http://localhost:8080/docs
 ```
@@ -41,7 +46,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - **Перебор паролей**: после 5 неудачных входов (или неверных текущих паролей при смене пароля) за 15 минут с одного адреса для одного email вход блокируется (`429` + `Retry-After`) до конца окна. Счётчик хранится в памяти процесса: он обнуляется при перезапуске backend, а при нескольких процессах (`uvicorn --workers N`) у каждого свой. Для учебного проекта этого достаточно; в продакшене счётчик стоит вынести в Redis или БД.
 - При регистрации роль всегда `parishioner`, поле `role` в запросе игнорируется. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 
-Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
+Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
 
 Защита эндпоинта по ролям:
 ```python
@@ -54,11 +59,11 @@ def update(order_id: uuid.UUID, user: User = Depends(require_roles("priest", "ad
 
 Первого администратора назначают в БД:
 ```bash
-docker compose exec postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE users SET role='admin' WHERE email='admin@example.com';"
 ```
 
 ## ИИ-консультант: провайдеры
-`CHAT_PROVIDER=openrouter` (по умолчанию) или `hive`. У обоих одинаковые формат ответа, перебор моделей из списка (`OPENROUTER_MODEL` / `HIVE_MODEL`, через запятую) и тексты ошибок; различается только запрос к сервису (`app/api/chat.py`, `app/services/hive.py`). Без ключа выбранного провайдера чат работает в демо-режиме. Переменные описаны в [.env.example](../.env.example) и [docs/API.md](../docs/API.md).
+`CHAT_PROVIDER=openrouter` (по умолчанию) или `hive`. У обоих одинаковые формат ответа, перебор моделей из списка (`OPENROUTER_MODEL` / `HIVE_MODEL`, через запятую) и тексты ошибок; различается только запрос к сервису (`app/api/chat.py`, `app/services/hive.py`). Без ключа выбранного провайдера чат работает в демо-режиме. Переменные описаны в [deploy/.env.example](../deploy/.env.example) и [docs/API.md](../docs/API.md).
 
 ## Роли пользователей и варианты использования
 | Роль | Действия в системе |

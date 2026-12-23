@@ -1,0 +1,1116 @@
+openapi: 3.1.0
+info:
+  title: Online Orthodox Church API
+  description: Backend API for church shop, prayer requests, and pastoral services.
+  version: 1.1.0
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Register
+      description: Register a parishioner. Email and username are unique ignoring
+        case. Answers with the /me profile.
+      operationId: register_api_v1_auth_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Login
+      description: 'Exchange email and password for an access token; the refresh token
+        goes to an HttpOnly cookie.
+
+        Too many failures answer 429.'
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Refresh
+      description: A new access token for the refresh cookie (after F5 or when the
+        access token expired).
+      operationId: refresh_api_v1_auth_refresh_post
+      parameters:
+      - name: refresh_token
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Refresh Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: Logout
+      description: Revoke the session behind the cookie and delete the cookie. Works
+        without an access token.
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: refresh_token
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Refresh Token
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Auth
+      summary: Me
+      description: The profile of the token's owner (any role).
+      operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+      security:
+      - HTTPBearer: []
+    patch:
+      tags:
+      - Auth
+      summary: Update Me
+      description: Change name, city, birth year, language or analytics consent. Withdrawn
+        consent erases birth year and city.
+      operationId: update_me_api_v1_auth_me_patch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/auth/change-password:
+    post:
+      tags:
+      - Auth
+      summary: Change Password
+      description: Set a new password. Every session (refresh cookie) is revoked;
+        this browser gets a fresh cookie.
+      operationId: change_password_api_v1_auth_change_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/users/{user_id}/role:
+    patch:
+      tags:
+      - Users
+      summary: Change Role
+      description: 'Admin only: make a user a parishioner, priest or admin. The change
+        applies to existing tokens at once.'
+      operationId: change_role_api_v1_users__user_id__role_patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/items:
+    get:
+      tags:
+      - Shop
+      summary: List Items
+      description: Return shop items with optional filters (category, availability,
+        text, price range) and sorting.
+      operationId: list_items_api_v1_items_get
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Category
+      - name: is_available
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Available
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Case-insensitive search in title and description
+          title: Q
+        description: Case-insensitive search in title and description
+      - name: min_price
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+          title: Min Price
+      - name: max_price
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+          title: Max Price
+      - name: sort
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/SortOrder'
+          default: default
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Item'
+                title: Response List Items Api V1 Items Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/items/categories:
+    get:
+      tags:
+      - Shop
+      summary: List Categories
+      description: Categories that currently have at least one item, with item counts.
+      operationId: list_categories_api_v1_items_categories_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/CategoryInfo'
+                type: array
+                title: Response List Categories Api V1 Items Categories Get
+  /api/v1/items/{item_id}:
+    get:
+      tags:
+      - Shop
+      summary: Get Item
+      operationId: get_item_api_v1_items__item_id__get
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Item Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orders:
+    post:
+      tags:
+      - Shop
+      summary: Create Order
+      description: Check the cart against stock, save the order and decrease stock,
+        all in one transaction.
+      operationId: create_order_api_v1_orders_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/chats/messages:
+    post:
+      tags:
+      - Chat
+      summary: Send Message
+      description: Answer a parishioner's message. Real AI reply when a key is configured,
+        demo reply otherwise.
+      operationId: send_message_api_v1_chats_messages_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/donations:
+    post:
+      tags:
+      - Donations
+      summary: Create Donation
+      description: Accept a (fake) card payment and record the donation as completed.
+      operationId: create_donation_api_v1_donations_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DonationIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DonationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/analytics/appointments/summary:
+    get:
+      tags:
+      - Analytics
+      summary: Get Appointment Summary
+      operationId: get_appointment_summary_api_v1_analytics_appointments_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentSummary'
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Требуется роль администратора
+        '422':
+          description: Параметры запроса не поддерживаются
+        '503':
+          description: Витрина временно недоступна
+      security:
+      - HTTPBearer: []
+  /health:
+    get:
+      tags:
+      - System
+      summary: Health Check
+      description: Health check endpoint for container readiness.
+      operationId: health_check_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+components:
+  schemas:
+    AppointmentSummary:
+      properties:
+        timezone:
+          type: string
+          const: Europe/Moscow
+          title: Timezone
+          default: Europe/Moscow
+        minimum_group:
+          type: integer
+          const: 5
+          title: Minimum Group
+          default: 5
+        weeks:
+          items:
+            $ref: '#/components/schemas/AppointmentWeek'
+          type: array
+          title: Weeks
+      type: object
+      required:
+      - weeks
+      title: AppointmentSummary
+    AppointmentWeek:
+      properties:
+        week_start:
+          type: string
+          format: date
+          title: Week Start
+        requested:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Requested
+        approved:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Approved
+        rejected:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Rejected
+        completed:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Completed
+        suppressed:
+          type: boolean
+          title: Suppressed
+      type: object
+      required:
+      - week_start
+      - requested
+      - approved
+      - rejected
+      - completed
+      - suppressed
+      title: AppointmentWeek
+    CategoryInfo:
+      properties:
+        category:
+          type: string
+          title: Category
+        count:
+          type: integer
+          title: Count
+      type: object
+      required:
+      - category
+      - count
+      title: CategoryInfo
+    ChangePasswordIn:
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
+          title: Current Password
+        new_password:
+          type: string
+          maxLength: 1024
+          title: New Password
+      type: object
+      required:
+      - current_password
+      - new_password
+      title: ChangePasswordIn
+    ChatMessageIn:
+      properties:
+        content:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Content
+        history:
+          items:
+            $ref: '#/components/schemas/HistoryMessage'
+          type: array
+          maxItems: 20
+          title: History
+      type: object
+      required:
+      - content
+      title: ChatMessageIn
+    ChatMessageOut:
+      properties:
+        reply:
+          type: string
+          title: Reply
+        disclaimer:
+          type: string
+          title: Disclaimer
+          default: Разговор с ИИ-консультантом не заменяет таинство исповеди и личную
+            беседу со священником.
+        mode:
+          type: string
+          enum:
+          - ai
+          - demo
+          title: Mode
+      type: object
+      required:
+      - reply
+      - mode
+      title: ChatMessageOut
+    DonationIn:
+      properties:
+        amount:
+          anyOf:
+          - type: number
+          - type: string
+          title: Amount
+        target_fund:
+          type: string
+          enum:
+          - general
+          - temple_restoration
+          - choir
+          - charity
+          - minecraft_church
+          title: Target Fund
+        card_number:
+          type: string
+          title: Card Number
+        card_expiry:
+          type: string
+          title: Card Expiry
+        card_cvc:
+          type: string
+          title: Card Cvc
+      type: object
+      required:
+      - amount
+      - target_fund
+      - card_number
+      - card_expiry
+      - card_cvc
+      title: DonationIn
+    DonationOut:
+      properties:
+        donation_id:
+          type: string
+          format: uuid
+          title: Donation Id
+        payment_status:
+          type: string
+          const: completed
+          title: Payment Status
+        amount:
+          type: number
+          title: Amount
+        currency:
+          type: string
+          title: Currency
+        target_fund:
+          type: string
+          enum:
+          - general
+          - temple_restoration
+          - choir
+          - charity
+          - minecraft_church
+          title: Target Fund
+        transaction_reference:
+          type: string
+          title: Transaction Reference
+        card_last4:
+          type: string
+          title: Card Last4
+        minecraft_blocks_awarded:
+          type: integer
+          title: Minecraft Blocks Awarded
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        demo:
+          type: boolean
+          title: Demo
+          default: true
+      type: object
+      required:
+      - donation_id
+      - payment_status
+      - amount
+      - currency
+      - target_fund
+      - transaction_reference
+      - card_last4
+      - minecraft_blocks_awarded
+      - created_at
+      title: DonationOut
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HistoryMessage:
+      properties:
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+          title: Role
+        content:
+          type: string
+          maxLength: 4000
+          minLength: 1
+          title: Content
+      type: object
+      required:
+      - role
+      - content
+      title: HistoryMessage
+    Item:
+      properties:
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+        title:
+          type: string
+          title: Title
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+          default: ''
+        category:
+          type: string
+          title: Category
+        price:
+          type: number
+          minimum: 0.0
+          title: Price
+        stock_quantity:
+          type: integer
+          minimum: 0.0
+          title: Stock Quantity
+        image_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Url
+        is_available:
+          type: boolean
+          title: Is Available
+          default: true
+      type: object
+      required:
+      - item_id
+      - title
+      - category
+      - price
+      - stock_quantity
+      title: Item
+    LoginIn:
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          title: Email
+        password:
+          type: string
+          maxLength: 1024
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: LoginIn
+    OrderIn:
+      properties:
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineIn'
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Lines
+        customer_name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Customer Name
+      type: object
+      required:
+      - lines
+      title: OrderIn
+    OrderLineIn:
+      properties:
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+        quantity:
+          type: integer
+          maximum: 99.0
+          minimum: 1.0
+          title: Quantity
+      type: object
+      required:
+      - item_id
+      - quantity
+      title: OrderLineIn
+    OrderLineOut:
+      properties:
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+        title:
+          type: string
+          title: Title
+        quantity:
+          type: integer
+          title: Quantity
+        unit_price:
+          type: number
+          title: Unit Price
+        line_total:
+          type: number
+          title: Line Total
+      type: object
+      required:
+      - item_id
+      - title
+      - quantity
+      - unit_price
+      - line_total
+      title: OrderLineOut
+    OrderOut:
+      properties:
+        order_id:
+          type: string
+          format: uuid
+          title: Order Id
+        status:
+          type: string
+          title: Status
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineOut'
+          type: array
+          title: Lines
+        total:
+          type: number
+          title: Total
+      type: object
+      required:
+      - order_id
+      - status
+      - lines
+      - total
+      title: OrderOut
+    ProfileIn:
+      properties:
+        first_name:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: First Name
+        last_name:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Last Name
+        city:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: City
+        birth_year:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Birth Year
+        preferred_language:
+          anyOf:
+          - type: string
+            enum:
+            - ru
+            - en
+            - be
+          - type: 'null'
+          title: Preferred Language
+        analytics_consent:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Analytics Consent
+      type: object
+      title: ProfileIn
+      description: PATCH /me. Other fields (role, email, username, ...) are ignored.
+        A missing field stays unchanged.
+    RegisterIn:
+      properties:
+        first_name:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: First Name
+        last_name:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Last Name
+        city:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: City
+        birth_year:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Birth Year
+        preferred_language:
+          anyOf:
+          - type: string
+            enum:
+            - ru
+            - en
+            - be
+          - type: 'null'
+          title: Preferred Language
+        username:
+          type: string
+          maxLength: 50
+          minLength: 3
+          pattern: ^[\w.-]+$
+          title: Username
+        email:
+          type: string
+          maxLength: 255
+          format: email
+          title: Email
+        password:
+          type: string
+          title: Password
+        analytics_consent:
+          type: boolean
+          title: Analytics Consent
+          default: false
+        acquisition_source:
+          anyOf:
+          - type: string
+            enum:
+            - friends
+            - search
+            - social
+            - parish
+            - other
+          - type: 'null'
+          title: Acquisition Source
+        utm_source:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Utm Source
+        utm_medium:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Utm Medium
+        utm_campaign:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Utm Campaign
+        referrer_domain:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Referrer Domain
+        device_type:
+          anyOf:
+          - type: string
+            enum:
+            - mobile
+            - tablet
+            - desktop
+          - type: 'null'
+          title: Device Type
+      type: object
+      required:
+      - username
+      - email
+      - password
+      title: RegisterIn
+    RoleIn:
+      properties:
+        role:
+          type: string
+          enum:
+          - parishioner
+          - priest
+          - admin
+          title: Role
+      type: object
+      required:
+      - role
+      title: RoleIn
+    SortOrder:
+      type: string
+      enum:
+      - default
+      - price_asc
+      - price_desc
+      - title
+      title: SortOrder
+    TokenOut:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+        role:
+          type: string
+          title: Role
+      type: object
+      required:
+      - access_token
+      - expires_in
+      - role
+      title: TokenOut
+    UserOut:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        username:
+          type: string
+          title: Username
+        email:
+          type: string
+          title: Email
+        first_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: First Name
+        last_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Name
+        role:
+          type: string
+          title: Role
+        analytics_consent:
+          type: boolean
+          title: Analytics Consent
+        birth_year:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Birth Year
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        preferred_language:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Preferred Language
+      type: object
+      required:
+      - user_id
+      - username
+      - email
+      - first_name
+      - last_name
+      - role
+      - analytics_consent
+      - birth_year
+      - city
+      - preferred_language
+      title: UserOut
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer

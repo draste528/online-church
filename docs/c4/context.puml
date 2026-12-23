@@ -1,0 +1,11 @@
+@startuml
+!include <C4/C4_Context>
+title CyberChurch — C4 L1: контекст системы
+Person(visitor, "Посетитель / прихожанин", "Пользуется лавкой, пожертвованиями, чатом и записями")
+Person(staff, "Священник / администратор", "Работа с записями и доступом")
+System(church, "CyberChurch", "Веб-приложение православного прихода")
+System_Ext(ai, "OpenRouter / The Hive", "Внешний провайдер ИИ")
+Rel(visitor, church, "Использует", "HTTPS")
+Rel(staff, church, "Работает", "HTTPS")
+Rel(church, ai, "Запрашивает ответы ИИ", "HTTPS API")
+@enduml

@@ -1,0 +1,18 @@
+@startuml
+!include <C4/C4_Container>
+title CyberChurch — C4 L2: контейнеры
+Person(user, "Пользователь", "Посетитель, прихожанин, администратор")
+System_Ext(ai, "OpenRouter / The Hive", "ИИ")
+System_Boundary(system, "CyberChurch") {
+Container(front, "Frontend", "React 18, TypeScript, Vite", "SPA в браузере")
+Container(back, "Backend API", "Python 3.12, FastAPI", "Авторизация, лавка, заказы, чат")
+Container(analytics, "Analytics API", "Python, FastAPI", "Метрики и аналитика")
+ContainerDb(db, "PostgreSQL", "PostgreSQL 16", "Данные приложения и аналитики")
+}
+Rel(user, front, "Использует", "HTTPS")
+Rel(front, back, "REST и WebSocket", "HTTP/WS")
+Rel(front, analytics, "Запрашивает статистику", "HTTP")
+Rel(back, db, "Читает и записывает", "SQL")
+Rel(analytics, db, "Агрегирует", "SQL")
+Rel(back, ai, "Получает ответы", "HTTPS")
+@enduml
