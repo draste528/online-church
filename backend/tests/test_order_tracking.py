@@ -5,9 +5,8 @@ PATCH /api/v1/orders/{id}/status  -> 200 / 404 / 409 (forbidden transition) / 42
 
 Flow: accepted -> assembling -> ready -> completed; "cancelled" only from accepted/assembling; cancel returns stock.
 
-TODO(SCRUM-27): the endpoints are not on `dev` yet, so the whole module is marked xfail. Delete the single
-`pytest.mark.xfail(...)` entry in `pytestmark` below as soon as SCRUM-27 is merged.
 """
+
 import uuid
 
 import pytest
@@ -16,12 +15,12 @@ from sqlalchemy.orm import Session
 
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
-from backend.app.models import Item
+from backend.app.models import Item, User
+from backend.app.security import create_access_token
 
 pytestmark = [
     # SQLite has no native Decimal type; the warning is expected and harmless here.
     pytest.mark.filterwarnings("ignore:Dialect sqlite"),
-    pytest.mark.xfail(reason="SCRUM-27"),
 ]
 
 client = TestClient(app)
@@ -41,7 +40,13 @@ def database():
             yield session
 
     app.dependency_overrides[get_db] = override_db
+    with Session(engine) as db:
+        admin = User(username="operator", email="operator@example.org", password_hash="unused", role="admin")
+        db.add(admin)
+        db.commit()
+        client.headers["Authorization"] = "Bearer " + create_access_token(admin.user_id)[0]
     yield engine
+    del client.headers["Authorization"]
     app.dependency_overrides.pop(get_db, None)
     engine.dispose()
 

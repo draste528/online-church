@@ -224,8 +224,8 @@ async def request_ai_reply(
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         log.warning(
-            "%s returned HTTP %s: model=%s after %.0f ms; reason: %s",
-            name, code, model, elapsed_ms(), parse_upstream_error(exc.response),
+            "%s returned HTTP %s: model=%s after %.0f ms",
+            name, code, model, elapsed_ms(),
         )
         raise UpstreamError(
             502, describe_http_error(code, name), retryable=code in RETRYABLE_STATUS_CODES or code >= 500

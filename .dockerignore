@@ -8,8 +8,13 @@
 **/*.pyc
 .pytest_cache
 .ruff_cache
+.browser-qa
 **/*.db
 **/.env
 **/.env.local
 docs
 .DS_Store
+
+.secrets
+.env.*
+.review

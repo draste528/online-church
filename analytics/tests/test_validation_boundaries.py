@@ -216,11 +216,6 @@ def test_amount_is_required():
     assert_rejected_for(RawDonationRecord, payload, "amount")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DEFECT: float('inf') passes gt=0, so an infinite donation is accepted. "
-    "Fix: Field(..., gt=0, allow_inf_nan=False). Remove this xfail after the fix.",
-)
 def test_amount_positive_infinity_rejected():
     assert_rejected_for(RawDonationRecord, make_donation(amount=math.inf), "amount")
 
@@ -463,11 +458,6 @@ def test_donations_during_stream_rejected(value):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DEFECT: float('inf') passes ge=0.0, so infinite stream donations are accepted. "
-    "Fix: Field(..., ge=0.0, allow_inf_nan=False). Remove this xfail after the fix.",
-)
 def test_donations_during_stream_positive_infinity_rejected():
     assert_rejected_for(
         RawStreamMetricRecord, make_stream(donations_during_stream=math.inf), "donations_during_stream"

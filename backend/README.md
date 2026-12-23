@@ -46,7 +46,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - **Перебор паролей**: после 5 неудачных входов (или неверных текущих паролей при смене пароля) за 15 минут с одного адреса для одного email вход блокируется (`429` + `Retry-After`) до конца окна. Счётчик хранится в памяти процесса: он обнуляется при перезапуске backend, а при нескольких процессах (`uvicorn --workers N`) у каждого свой. Для учебного проекта этого достаточно; в продакшене счётчик стоит вынести в Redis или БД.
 - При регистрации роль всегда `parishioner`, поле `role` в запросе игнорируется. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 
-Новые колонки `users` и таблица `refresh_tokens` есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующую таблицу `users` не добавляет. Старую базу нужно пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v`. Можно и мигрировать: `analytics/sql/05_users_registration_profile.sql`.
+Use incremental PostgreSQL migrations for existing databases. See Booking deployment below.
 
 Защита эндпоинта по ролям:
 ```python
@@ -212,3 +212,9 @@ in order with psql -v ON_ERROR_STOP=1. Never rerun the destructive initial schem
 After the writer starts, run SELECT appointment_metrics.enable() once.
 Register two accounts, assign one priest via the administrator role endpoint, open tomorrow's
 slot in /cabinet/appointments and book at /appointments from the other account.
+
+### Synthetic Go check
+
+From the repository root run python -m backend.app.check_go with a private
+.secrets/opencode-go.env (mode 600). The explicit check uses one fixed synthetic
+prompt and one Go model. It leaves the web server disabled for Go and never retries on another provider.

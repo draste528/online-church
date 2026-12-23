@@ -184,6 +184,12 @@ See api/openapi.yaml for request and response schemas.
 - GET /api/v1/appointments?limit=20&offset=0 lists only the caller's records.
 - Priests PATCH /api/v1/appointments/{appointment_id} with approved or rejected status before the meeting, then completed after an approved meeting ends.
 
+## Order tracking
+
+GET /api/v1/orders/{order_id} uses the random receipt UUID as a private link. Keep it private.
+Only admins may PATCH /api/v1/orders/{order_id}/status. Notes are visible to the receipt holder.
+Cancelling an accepted or assembling order restores stock once.
+
 ## ИИ-консультант
 ### POST `/api/v1/chats/messages` (реализовано)
 ```json
