@@ -368,6 +368,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orders/{order_id}:
+    get:
+      tags:
+      - Shop
+      summary: Track
+      operationId: track_api_v1_orders__order_id__get
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tracking'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orders/{order_id}/status:
+    patch:
+      tags:
+      - Shop
+      summary: Advance
+      operationId: advance_api_v1_orders__order_id__status_patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Update'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tracking'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/chats/messages:
     post:
       tags:
@@ -993,6 +1055,25 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    History:
+      properties:
+        status:
+          type: string
+          title: Status
+        at:
+          type: string
+          title: At
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - status
+      - at
+      - note
+      title: History
     HistoryMessage:
       properties:
         role:
@@ -1416,6 +1497,63 @@ components:
       - expires_in
       - role
       title: TokenOut
+    Tracking:
+      properties:
+        order_id:
+          type: string
+          format: uuid
+          title: Order Id
+        status:
+          type: string
+          title: Status
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineOut'
+          type: array
+          title: Lines
+        total:
+          type: number
+          title: Total
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        history:
+          items:
+            $ref: '#/components/schemas/History'
+          type: array
+          title: History
+      type: object
+      required:
+      - order_id
+      - status
+      - lines
+      - total
+      - created_at
+      - history
+      title: Tracking
+    Update:
+      properties:
+        status:
+          type: string
+          enum:
+          - accepted
+          - assembling
+          - ready
+          - completed
+          - cancelled
+          title: Status
+        note:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Note
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      title: Update
     UserOut:
       properties:
         user_id:

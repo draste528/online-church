@@ -98,7 +98,7 @@ def get_donations_summary(engine: Engine = Depends(get_engine)):
     try:
         with engine.connect() as conn:
             df = pd.read_sql_query(COMPLETED_DONATIONS_SQL, conn, params={"currency": CURRENCY})
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, pd.errors.DatabaseError) as exc:
         log.error("Could not read donations: %s", type(exc).__name__)
         raise HTTPException(
             status_code=503, detail="Статистика временно недоступна: нет связи с базой данных."

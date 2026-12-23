@@ -37,6 +37,8 @@ MATRIX = [
     ("GET", "/api/v1/appointments/slots", None, {PARISHIONER, PRIEST}),
     ("POST", "/api/v1/appointments/slots", {}, {PRIEST}),
     ("DELETE", "/api/v1/appointments/slots/{id}", None, {PRIEST}),
+    ("GET", "/api/v1/orders/{id}", None, EVERYONE),
+    ("PATCH", "/api/v1/orders/{id}/status", {}, {ADMIN}),
     ("GET", "/health", None, EVERYONE),
     ("GET", "/api/v1/items", None, EVERYONE),
     ("GET", "/api/v1/items/categories", None, EVERYONE),

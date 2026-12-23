@@ -21,7 +21,7 @@ class CurrencyType(str, Enum):
 class RawDonationRecord(BaseModel):
     transaction_id: str = Field(..., min_length=5, max_length=100)
     user_id: str | None = Field(default=None, max_length=100)
-    amount: float = Field(..., gt=0, description="Amount must be strictly positive")
+    amount: float = Field(..., gt=0, allow_inf_nan=False, description="Amount must be strictly positive")
     currency: CurrencyType
     fund_type: FundType
     payment_method: str = Field(default="card", max_length=50)
@@ -45,7 +45,7 @@ class RawStreamMetricRecord(BaseModel):
     peak_viewers: int = Field(..., ge=0)
     avg_watch_time_seconds: int = Field(..., ge=0)
     chat_messages_count: int = Field(..., ge=0)
-    donations_during_stream: float = Field(..., ge=0.0)
+    donations_during_stream: float = Field(..., ge=0.0, allow_inf_nan=False)
 
 
 def validate_donations_batch(records: list[dict]) -> tuple[list[RawDonationRecord], list[dict]]:

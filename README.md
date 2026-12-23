@@ -51,17 +51,17 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/03_seed_demo_donations.sql
 ```
 
-### Если база уже существует (пожертвования теперь в долларах)
-Раньше пожертвования хранились с валютой `RUB`, теперь это `USD`: статистика и форма считают только `USD`, поэтому старые строки с `currency = 'RUB'` в статистику **не попадут**. Есть два варианта.
+### Existing PostgreSQL volumes
 
-1. Начать с чистой базы (потеряются все данные, демо-пожертвования загрузятся заново в долларах):
-```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v && docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
+Back up existing databases before applying the incremental migrations in [backend/README.md](backend/README.md#booking-deployment).
+Keep original donation currencies intact. The USD report only includes USD donations.
+For an isolated demo database, explicitly run the following SQL once to replenish all products.
+Do not run it against a real inventory.
+
+```sql
+UPDATE items SET stock_quantity = GREATEST(stock_quantity, 120), is_available = TRUE;
 ```
-2. Сохранить данные и пересчитать только метку валюты (суммы останутся прежними, это просто «доллары»):
-```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec -T postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE donations SET currency='USD' WHERE currency='RUB';"
-```
+
 Таблицы лавки (`shop_orders`, `shop_order_lines`) backend создаёт сам при старте; в совсем новой базе их создаёт `docs/church_db_init.sql`. Если том с базой старый, а каталог `items` пуст, демо-товары добавятся автоматически.
 
 ### По отдельности (без docker)

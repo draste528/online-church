@@ -224,3 +224,12 @@ Index(
     postgresql_where=open_slot,
     sqlite_where=open_slot,
 )
+
+
+class OrderEvent(Base):
+    __tablename__ = "shop_order_events"
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shop_orders.order_id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    note: Mapped[str | None] = mapped_column(String(200))

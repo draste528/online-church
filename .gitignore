@@ -42,3 +42,7 @@ backend/church_dev.db
 
 # Local SQLite databases
 *.db
+
+/.secrets/
+/.env.opencode-go
+/.review/

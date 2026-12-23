@@ -9,6 +9,11 @@ from analytics.src.schemas.sessions import RawSessionRecord, SessionAnalyticsSum
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/analytics/sessions", tags=["Session Analytics"])
 
+PAGE_LABELS = (
+    "/", "/login", "/register", "/cabinet", "/shop", "/orders",
+    "/forgiveness", "/reflections", "/library", "/chat", "/donate", "/donations",
+)
+
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def record_session(payload: RawSessionRecord):
@@ -35,12 +40,16 @@ def record_session(payload: RawSessionRecord):
             language = EXCLUDED.language;
     """)
 
+    values = payload.model_dump()
+    values["pages_visited"] = [
+        label for label in PAGE_LABELS if label in payload.pages_visited
+    ]
     try:
         with get_engine().begin() as conn:
-            conn.execute(query, payload.model_dump())
+            conn.execute(query, values)
         return {"status": "ok", "session_id": payload.session_id}
     except Exception as exc:
-        log.error("Failed to save session analytics: %s", exc)
+        log.error("Failed to save session analytics (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Database error recording session")
 
 
@@ -59,8 +68,10 @@ def get_session_summary():
     """)
 
     pages_sql = text("""
-        SELECT unnest(pages_visited) as page, COUNT(*) as visits
+        SELECT page, COUNT(*) as visits
         FROM analytics_user_sessions
+        CROSS JOIN LATERAL unnest(pages_visited) AS visited(page)
+        WHERE page = ANY(:page_labels)
         GROUP BY page
         ORDER BY visits DESC
         LIMIT 5;
@@ -69,7 +80,7 @@ def get_session_summary():
     try:
         with get_engine().connect() as conn:
             row = conn.execute(sql).mappings().one()
-            top_pages = [dict(r) for r in conn.execute(pages_sql).mappings().all()]
+            top_pages = [dict(r) for r in conn.execute(pages_sql, {"page_labels": list(PAGE_LABELS)}).mappings().all()]
 
         total = row["total_sessions"]
         paying = row["paying_sessions"]
@@ -86,6 +97,6 @@ def get_session_summary():
             total_candles_lit=int(row["total_candles"]),
         )
     except Exception as exc:
-        log.error("Failed to calculate session summary: %s", exc)
+        log.error("Failed to calculate session summary (%s)", type(exc).__name__)
         # TODO(Anton): add pytest for empty analytics_user_sessions table
         raise HTTPException(status_code=500, detail="Database error calculating summary")
