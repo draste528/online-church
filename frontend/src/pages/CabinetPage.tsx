@@ -64,7 +64,7 @@ export function CabinetPage() {
   const errors = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, m.auth[value]]));
   return <section className="auth-page auth-page-wide"><h1>{m.auth.cabinet}</h1>
     {(user?.role === 'parishioner' || user?.role === 'priest') && (
-      <Link className="btn btn-secondary" to="/cabinet/appointments">{m.appointments.myAppointments}</Link>
+      <Link className="btn btn-secondary" to="/cabinet/appointments">{user.role === 'priest' ? m.appointments.priestCabinetTitle : m.appointments.myAppointments}</Link>
     )}
     {AUTH_MOCK && <p className="auth-notice">{m.auth.mock}</p>}
     <dl className="auth-identity"><dt>{m.auth.username}</dt><dd>{profile.username}</dd><dt>{m.auth.email}</dt><dd>{profile.email}</dd></dl>

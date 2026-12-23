@@ -42,7 +42,7 @@ export function appointmentErrorKey(error: unknown): AppointmentErrorKey {
   if (value.status === 403) return 'forbidden';
   if (value.status === 404) return 'notFound';
   if (value.status === 422) return 'validation';
-  if (value.status === 503) return 'unavailable';
+  if (typeof value.status === "number" && value.status >= 500) return 'unavailable';
   if (value.status === 409) {
     if (value.code === 'SLOT_TAKEN') return 'slotTaken';
     if (value.code === 'SLOT_ALREADY_EXISTS') return 'slotExists';

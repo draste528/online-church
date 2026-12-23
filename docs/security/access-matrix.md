@@ -31,3 +31,7 @@
 - **Сервис аналитики (порт 8000) не проверяет роли вообще**, поэтому в матрицу он не входит. Это замечание
   SEC-01 в `owasp-review.md`: после его исправления строки аналитики добавляются сюда.
 - Операции записи к священнику (SCRUM-24/37) в `dev` отсутствуют: строки появятся вместе с кодом.
+
+### Booking
+Only parishioners list priests and request bookings. Both participants list their own appointments.
+Priests manage their own slots and statuses. Parishioners see only free slots. Admin has no booking access.

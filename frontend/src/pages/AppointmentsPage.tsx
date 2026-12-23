@@ -44,7 +44,7 @@ export function AppointmentsPage() {
   useEffect(() => {
     setSlotId('');
     setConfirmation(false);
-    if (!priestId || !date) { setSlots([]); setLoadingSlots(false); return; }
+    setSlots([]); if (!priestId || !date) { setSlots([]); setLoadingSlots(false); return; }
     const controller = new AbortController();
     const currentGeneration = ++generation.current;
     setLoadingSlots(true);

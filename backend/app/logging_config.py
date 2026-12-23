@@ -4,6 +4,7 @@ LOG_LEVEL (env, default INFO) controls the verbosity of every logger under the `
 Every log line carries the id of the HTTP request it belongs to, so one request can be followed
 across modules. Never log secrets, card data or full user messages here: log lengths and ids instead.
 """
+
 import contextvars
 import logging
 import os
@@ -72,14 +73,23 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             try:
                 response = await call_next(request)
             except Exception:
-                log.exception("Unhandled error in %s %s", request.method, request.url.path)
+                log.exception(
+                    "Unhandled error in %s %s", request.method, getattr(request.scope.get("route"), "path", "unknown")
+                )
                 response = JSONResponse({"detail": "Внутренняя ошибка сервера."}, status_code=500)
             duration_ms = (time.perf_counter() - started) * 1000
             level = logging.WARNING if response.status_code >= 500 else logging.INFO
             log.log(
-                level, "%s %s -> %s in %.1f ms", request.method, request.url.path, response.status_code, duration_ms
+                level,
+                "%s %s -> %s in %.1f ms",
+                request.method,
+                getattr(request.scope.get("route"), "path", "unknown"),
+                response.status_code,
+                duration_ms,
             )
             response.headers[REQUEST_ID_HEADER] = request_id
+            if request.url.path.startswith(("/api/v1/appointments", "/api/v1/priests", "/api/v1/orders")):
+                response.headers["Cache-Control"] = "no-store"
             return response
         finally:
             request_id_var.reset(token)

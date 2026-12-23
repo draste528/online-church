@@ -8,4 +8,7 @@ These screenshots were captured with the opt-in in-memory auth and appointment f
 | Parishioner appointments | [parishioner-cabinet-desktop.png](parishioner-cabinet-desktop.png) | [parishioner-cabinet-mobile.png](parishioner-cabinet-mobile.png) |
 | Priest schedule and requests | [priest-cabinet-desktop.png](priest-cabinet-desktop.png) | [priest-cabinet-mobile.png](priest-cabinet-mobile.png) |
 
-The real two-role API run remains pending until SCRUM-24 is available on `dev` and a backend with test accounts is reachable.
+The PostgreSQL 16 acceptance run used two browser contexts (desktop priest and mobile parishioner).
+The priest opened a slot and approved the booking. The parishioner saw the status after a reload.
+Two parallel requests from different parishioners returned 201 and 409 SLOT_TAKEN.
+After rejection, concurrent identical retries returned the same appointment ID.

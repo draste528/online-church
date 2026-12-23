@@ -3,6 +3,7 @@
 The authoritative DDL is docs/church_db_init.sql; the constraints are mirrored here so that the
 SQLite database used by local runs and tests behaves like PostgreSQL.
 """
+
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -174,3 +175,52 @@ class RefreshToken(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AppointmentSlot(Base):
+    __tablename__ = "appointment_slots"
+    slot_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    priest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Appointment(Base):
+    __tablename__ = "appointments"
+    appointment_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    priest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    parishioner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    appointment_type: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(20), default="requested")
+    priest: Mapped[User] = relationship(foreign_keys=[priest_id])
+    parishioner: Mapped[User] = relationship(foreign_keys=[parishioner_id])
+
+
+class BookingKey(Base):
+    __tablename__ = "appointment_keys"
+    parishioner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    appointment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("appointments.appointment_id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+active_booking = Appointment.status.in_(("requested", "approved"))
+open_slot = AppointmentSlot.closed.is_(False)
+Index(
+    "uq_active_booking",
+    Appointment.priest_id,
+    Appointment.scheduled_at,
+    unique=True,
+    postgresql_where=active_booking,
+    sqlite_where=active_booking,
+)
+Index(
+    "uq_open_slot",
+    AppointmentSlot.priest_id,
+    AppointmentSlot.scheduled_at,
+    unique=True,
+    postgresql_where=open_slot,
+    sqlite_where=open_slot,
+)

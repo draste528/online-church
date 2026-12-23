@@ -1,6 +1,15 @@
 import { ANALYTICS_URL } from '../config';
 
 const SESSION_STORAGE_KEY = 'church_parishioner_session_v1';
+const PAGE_LABELS = new Set([
+  '/', '/login', '/register', '/cabinet', '/shop', '/orders',
+  '/forgiveness', '/reflections', '/library', '/chat', '/donate', '/donations',
+]);
+
+function pageLabels(paths: string[]): string[] {
+  return [...new Set(paths.map(path => path.startsWith('/orders/') ? '/orders' : path))]
+    .filter(path => PAGE_LABELS.has(path));
+}
 
 export interface SessionData {
   session_id: string;
@@ -63,15 +72,12 @@ class SessionTracker {
     const started = new Date(this.data.started_at);
     const duration = Math.max(0, Math.floor((now.getTime() - started.getTime()) / 1000));
 
-    const pages = this.data.pages_visited.includes(pathname)
-      ? this.data.pages_visited
-      : [...this.data.pages_visited, pathname];
 
     this.persist({
       ...this.data,
       ended_at: now.toISOString(),
       duration_seconds: duration,
-      pages_visited: pages,
+      pages_visited: pageLabels([...this.data.pages_visited, pathname]),
       language,
     });
   }
@@ -115,24 +121,16 @@ class SessionTracker {
       ...this.data,
       ended_at: now.toISOString(),
       duration_seconds: duration,
+      pages_visited: pageLabels(this.data.pages_visited),
     };
 
-    // Use sendBeacon if available, otherwise fetch
     const url = `${ANALYTICS_URL}/api/v1/analytics/sessions`;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-        navigator.sendBeacon(url, JSON.stringify(payload));
-      } else {
-        fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          keepalive: true,
-        }).catch(() => {});
-      }
-    } catch {
-      // Silent error in analytics
-    }
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
   }
 }
 

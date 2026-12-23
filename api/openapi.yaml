@@ -444,6 +444,222 @@ paths:
           description: Витрина временно недоступна
       security:
       - HTTPBearer: []
+  /api/v1/priests:
+    get:
+      tags:
+      - Appointments
+      summary: Priests
+      operationId: priests_api_v1_priests_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Person'
+                type: array
+                title: Response Priests Api V1 Priests Get
+      security:
+      - HTTPBearer: []
+  /api/v1/appointments/slots:
+    get:
+      tags:
+      - Appointments
+      summary: Slots
+      operationId: slots_api_v1_appointments_slots_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: priest_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Priest Id
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          title: Date
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Slot'
+                title: Response Slots Api V1 Appointments Slots Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Appointments
+      summary: Create Slot
+      operationId: create_slot_api_v1_appointments_slots_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Opening'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Slot'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments/slots/{slot_id}:
+    delete:
+      tags:
+      - Appointments
+      summary: Close Slot
+      operationId: close_slot_api_v1_appointments_slots__slot_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: slot_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Slot Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments:
+    post:
+      tags:
+      - Appointments
+      summary: Book
+      operationId: book_api_v1_appointments_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: idempotency-key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Booking'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Created'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Appointments
+      summary: Appointments
+      operationId: appointments_api_v1_appointments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments/{appointment_id}:
+    patch:
+      tags:
+      - Appointments
+      summary: Change
+      operationId: change_api_v1_appointments__appointment_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: appointment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Appointment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Change'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Details'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /health:
     get:
       tags:
@@ -518,6 +734,30 @@ components:
       - completed
       - suppressed
       title: AppointmentWeek
+    Booking:
+      properties:
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        priest_id:
+          type: string
+          format: uuid
+          title: Priest Id
+        appointment_type:
+          type: string
+          enum:
+          - confession
+          - pastoral_talk
+          - baptism_counseling
+          title: Appointment Type
+      additionalProperties: false
+      type: object
+      required:
+      - scheduled_at
+      - priest_id
+      - appointment_type
+      title: Booking
     CategoryInfo:
       properties:
         category:
@@ -531,6 +771,20 @@ components:
       - category
       - count
       title: CategoryInfo
+    Change:
+      properties:
+        status:
+          type: string
+          enum:
+          - approved
+          - rejected
+          - completed
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      title: Change
     ChangePasswordIn:
       properties:
         current_password:
@@ -584,12 +838,71 @@ components:
       - reply
       - mode
       title: ChatMessageOut
+    Created:
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+          title: Appointment Id
+        status:
+          type: string
+          const: requested
+          title: Status
+          default: requested
+      type: object
+      required:
+      - appointment_id
+      title: Created
+    Details:
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+          title: Appointment Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        appointment_type:
+          type: string
+          enum:
+          - confession
+          - pastoral_talk
+          - baptism_counseling
+          title: Appointment Type
+        status:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - completed
+          title: Status
+        priest:
+          $ref: '#/components/schemas/Person'
+        parishioner:
+          $ref: '#/components/schemas/Person'
+      type: object
+      required:
+      - appointment_id
+      - scheduled_at
+      - created_at
+      - appointment_type
+      - status
+      - priest
+      - parishioner
+      title: Details
     DonationIn:
       properties:
         amount:
           anyOf:
           - type: number
           - type: string
+            pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
           title: Amount
         target_fund:
           type: string
@@ -756,6 +1069,17 @@ components:
       - email
       - password
       title: LoginIn
+    Opening:
+      properties:
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+      additionalProperties: false
+      type: object
+      required:
+      - scheduled_at
+      title: Opening
     OrderIn:
       properties:
         lines:
@@ -841,6 +1165,51 @@ components:
       - lines
       - total
       title: OrderOut
+    Page:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Details'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page
+    Person:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        first_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: First Name
+        last_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Name
+      type: object
+      required:
+      - user_id
+      - first_name
+      - last_name
+      title: Person
     ProfileIn:
       properties:
         first_name:
@@ -999,6 +1368,25 @@ components:
       required:
       - role
       title: RoleIn
+    Slot:
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+          title: Slot Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        is_free:
+          type: boolean
+          title: Is Free
+      type: object
+      required:
+      - slot_id
+      - scheduled_at
+      - is_free
+      title: Slot
     SortOrder:
       type: string
       enum:

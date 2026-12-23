@@ -203,3 +203,12 @@ erDiagram
 
 ## Команда
 Константин Ващеня (Team Lead), Соболевский Евгений (Backend), Цыро Тамара (Frontend), Нарель Антон (QA).
+
+### Booking deployment
+
+For existing PostgreSQL databases, run analytics/sql/04_user_sessions_schema.sql,
+05_users_registration_profile.sql (if needed), 06_appointment_metrics.sql and 07_booking.sql
+in order with psql -v ON_ERROR_STOP=1. Never rerun the destructive initial schema.
+After the writer starts, run SELECT appointment_metrics.enable() once.
+Register two accounts, assign one priest via the administrator role endpoint, open tomorrow's
+slot in /cabinet/appointments and book at /appointments from the other account.

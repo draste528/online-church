@@ -171,24 +171,18 @@
 ```
 `minecraft_blocks_awarded` равен целой части суммы для фонда `minecraft_church` (1 доллар = 1 блок) и `0` для остальных фондов. Ответ `422` — неверные поля, `503` — база данных недоступна. Запись создаётся в таблице `donations` со статусом `completed`.
 
-## Запись к священнику
-### GET `/api/v1/priests`
-`[{ "user_id": "...", "first_name": "Иоанн", "last_name": "Петров" }]`
-### GET `/api/v1/appointments/slots?priest_id=...&date=2026-10-05`
-`[{ "scheduled_at": "2026-10-05T10:00:00+03:00", "is_free": true }]`
-### POST `/api/v1/appointments` (Прихожанин)
-Типы: `confession`, `pastoral_talk`, `baptism_counseling`.
-```json
-// Request
-{ "priest_id": "...", "scheduled_at": "2026-10-05T10:00:00+03:00", "appointment_type": "pastoral_talk", "notes": "Беседа о посте" }
-// Response 201
-{ "appointment_id": "...", "status": "requested" }
-```
-### PATCH `/api/v1/appointments/{appointment_id}` (priest)
-```json
-{ "status": "approved" }
-```
-Статусы: `requested`, `approved`, `rejected`, `completed`.
+## Appointments
+
+All seven operations use Bearer authentication and no-store responses. Times use Moscow calendar days
+(today through day 60), future half-hour boundaries and explicit offsets. Responses use UTC.
+See api/openapi.yaml for request and response schemas.
+
+- Parishioners list active priests with GET /api/v1/priests.
+- GET /api/v1/appointments/slots?priest_id=UUID&date=YYYY-MM-DD lists free slots. Priests see their own busy slots too.
+- Priests POST {"scheduled_at":"2027-01-05T10:00:00+03:00"} to /api/v1/appointments/slots and DELETE /api/v1/appointments/slots/{slot_id} to close a free slot.
+- Parishioners POST priest_id, scheduled_at and appointment_type to /api/v1/appointments with a fresh UUID Idempotency-Key. Retry the identical body and key for 24 hours to recover the original 201. A conflicting booking returns 409 SLOT_TAKEN. Notes are forbidden.
+- GET /api/v1/appointments?limit=20&offset=0 lists only the caller's records.
+- Priests PATCH /api/v1/appointments/{appointment_id} with approved or rejected status before the meeting, then completed after an approved meeting ends.
 
 ## ИИ-консультант
 ### POST `/api/v1/chats/messages` (реализовано)
