@@ -13,7 +13,7 @@
 
 ## Команда проекта
 - **Костя** — Team Lead (Архитектура, ревью, AI-интеграция)
-- **Евгений** — Backend Developer (БД, EF Core, REST API)
+- **Евгений** — Backend Developer (БД, SQLAlchemy, REST API)
 - **Тамара** — Frontend Developer (UI, React-компоненты, API-интеграция)
 - **Антон** — QA & Content (Seed-данные, документация, тестирование)
 
@@ -21,6 +21,14 @@
 - `/backend` — Исходный код API-сервера
 - `/frontend` — Клиентская часть приложения
 - `/docs` — Документация, Swagger-схемы, Postman-коллекции
+
+## Manual API checks
+
+Import [the collection](docs/postman/online-church.postman_collection.json) and run it in order on
+a disposable, freshly seeded PostgreSQL database with analytics/sql/04_user_sessions_schema.sql applied.
+Use backend port 8080, analytics port 8000 and demo chat. The collection places orders and donations.
+Keep the sold-out product fixture for API-033. Never reset a shared database for these checks.
+See [HTTP replay](docs/postman/replay.md) and [historical worksheet](docs/manual_api_testing.xlsx).
 
 ## Запуск
 
