@@ -1,3 +1,9 @@
+# The API service; the same lower bounds as backend/requirements.txt. Listed here so pip-audit sees them (SEC-07).
+fastapi>=0.110.0
+uvicorn>=0.28.0
+sqlalchemy>=2.0.28
+psycopg2-binary>=2.9.9
+pydantic-settings>=2.2.1
 pydantic>=2.6.4
 pandas>=2.2.1
 pytest>=8.1.1

@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # Database connections
     POSTGRES_USER: str = "church_admin"
-    POSTGRES_PASSWORD: str = "church_secret"
+    POSTGRES_PASSWORD: str = ""  # from the environment only (SEC-02)
     POSTGRES_HOST: str = "postgres_dwh"
     POSTGRES_PORT: int = 5432
     POSTGRES_DB: str = "church_dwh"
@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Time zone used to bucket donations by hour of day (falls back to UTC if the name is unknown).
     ANALYTICS_TIMEZONE: str = "Europe/Moscow"
     # Browser origins allowed to call the API, comma-separated; "*" allows everything.
-    CORS_ORIGINS: str = "*"
+    CORS_ORIGINS: str = "http://localhost:3000"  # the frontend; "*" only when set explicitly (SEC-03)
 
     # Access tokens are issued by the backend: the same JWT_SECRET and JWT_ALGORITHM as there.
     # Without a secret (at least 32 characters) the admin reports answer 503.

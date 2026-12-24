@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend /app/backend
 
+# No root inside the container (SEC-11).
+RUN useradd --create-home appuser
+USER appuser
+
 EXPOSE 8080
 
 CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8080"]

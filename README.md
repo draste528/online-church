@@ -86,6 +86,7 @@ See [HTTP replay](docs/postman/replay.md) and [historical worksheet](docs/manual
 ```bash
 cp deploy/.env.example deploy/.env
 python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> deploy/.env
+python3 -c "import secrets; print('POSTGRES_PASSWORD=' + secrets.token_urlsafe(24))" >> deploy/.env   # для уже созданной базы — POSTGRES_PASSWORD=church_secret
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
 ```
 Короче, как до переноса в `deploy/`: положите настройки в `.env` в корне (`cp deploy/.env.example .env` и та же строка с `JWT_SECRET`) и запускайте из корня `docker compose up --build` — корневой `compose.yaml` подключает `deploy/docker-compose.yml`. Это тот же проект: те же контейнеры и та же база.
@@ -151,6 +152,8 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `REFRESH_TOKEN_DAYS` | backend | `7` | срок жизни refresh-токена (cookie `refresh_token`) в днях |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | backend | `5` / `15` | неудачных входов подряд до блокировки аккаунта (`423`) и её длительность |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | backend | `20` | запросов к `/api/v1/auth/*` с одного IP в минуту (`429`) |
+| `WRITE_RATE_LIMIT_PER_MINUTE` | backend | `30` | заказов, пожертвований и сообщений ИИ-консультанту с одного IP в минуту, каждое считается отдельно (`429`) |
+| `POSTGRES_PASSWORD` | Docker Compose | **нет, обязательна** | пароль пользователя БД `church_admin`; том хранит пароль, с которым создан: для старой базы — `church_secret`, новый пароль — только с пустым томом (`down -v`) |
 | `PASSWORD_MIN_LENGTH` | backend | `10` | минимальная длина пароля (максимум 128) |
 | `COOKIE_SECURE` | backend | `false` (в production `true`) | cookie сессии только по HTTPS |
 | `FRONTEND_URL` | backend | `http://localhost:3000` | адрес сайта в ссылке из письма |
@@ -164,7 +167,7 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `VITE_API_URL` | frontend | `http://localhost:8080` | адрес backend (его открывает браузер, поэтому `localhost`, а не имя сервиса docker) |
 | `VITE_ANALYTICS_URL` | frontend | `http://localhost:8000` | адрес analytics |
 
-Переменные `VITE_*` читаются при старте dev-сервера: после изменения перезапустите `npm run dev`.
+Переменные `VITE_*` читаются при старте dev-сервера: после изменения перезапустите `npm run dev`. В Docker клиент собирается заранее (`npm run build`, отдаётся с заголовками безопасности), поэтому `VITE_*` встраиваются при сборке: после изменения нужен `docker compose up --build`.
 
 ### Логи
 ```bash
