@@ -1,0 +1,9 @@
+# Lets `docker compose up --build` run from the repository root as before the move to deploy/.
+# The services live in deploy/docker-compose.yml; variables come from the root .env (cp deploy/.env.example .env).
+# From deploy/ itself, `docker compose up` uses deploy/.env instead. Both share one project name, so the same
+# containers and the same database volume.
+name: online-church-project
+
+include:
+  - path: deploy/docker-compose.yml
+    env_file: .env

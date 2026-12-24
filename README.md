@@ -88,6 +88,8 @@ cp deploy/.env.example deploy/.env
 python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> deploy/.env
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build
 ```
+Короче, как до переноса в `deploy/`: положите настройки в `.env` в корне (`cp deploy/.env.example .env` и та же строка с `JWT_SECRET`) и запускайте из корня `docker compose up --build` — корневой `compose.yaml` подключает `deploy/docker-compose.yml`. Это тот же проект: те же контейнеры и та же база.
+
 | Сервис | Адрес |
 |---|---|
 | Frontend | http://localhost:3000 |
