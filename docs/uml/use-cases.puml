@@ -1,0 +1,52 @@
+@startuml
+title CyberChurch — варианты использования
+left to right direction
+skinparam packageStyle rectangle
+actor "Гость" as guest
+actor "Прихожанин" as parishioner
+actor "Священник" as priest
+actor "Администратор" as admin
+parishioner -|> guest
+actor "Почтовый сервер" as mail <<система>>
+actor "OpenRouter / The Hive" as ai <<система>>
+
+rectangle "CyberChurch" {
+  usecase "Смотреть каталог,\nискать и фильтровать" as UC1
+  usecase "Оформить заказ" as UC2
+  usecase "Отследить заказ" as UC3
+  usecase "Пожертвовать (демо-оплата)" as UC4
+  usecase "Спросить ИИ-консультанта" as UC5
+  usecase "Зарегистрироваться" as UC6
+  usecase "Подтвердить email" as UC7
+  usecase "Войти / выйти" as UC8
+  usecase "Записаться к священнику" as UC9
+  usecase "Групповой чат" as UC10
+  usecase "Открыть и закрыть слоты" as UC11
+  usecase "Подтвердить / отклонить заявку" as UC12
+  usecase "Сменить статус заказа" as UC13
+  usecase "Сменить роль пользователя" as UC14
+  usecase "Смотреть аналитику" as UC15
+}
+guest --> UC1
+guest --> UC2
+guest --> UC3
+guest --> UC4
+guest --> UC5
+guest --> UC6
+UC6 ..> UC7 : <<include>>
+parishioner --> UC8
+parishioner --> UC9
+parishioner --> UC10
+UC9 ..> UC7 : требует
+priest --> UC8
+priest --> UC10
+priest --> UC11
+priest --> UC12
+priest --> UC13
+admin --> UC8
+admin --> UC13
+admin --> UC14
+admin --> UC15
+UC7 --> mail
+UC5 --> ai
+@enduml

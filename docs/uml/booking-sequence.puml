@@ -1,0 +1,37 @@
+@startuml
+title CyberChurch — регистрация, подтверждение email и запись к священнику
+autonumber
+actor "Прихожанин" as user
+participant "Frontend\n(React)" as front
+participant "Backend API\n(FastAPI)" as back
+database "PostgreSQL" as db
+participant "Почтовый сервер\n(SMTP / Mailpit)" as mail
+
+user -> front : заполняет форму регистрации
+front -> back : POST /api/v1/auth/register
+back -> db : INSERT users (email_verified_at = NULL)
+back --> front : 201
+back ->> mail : письмо со ссылкой\nFRONTEND_URL/verify-email#<токен 24 ч>
+front -> back : POST /api/v1/auth/login
+back -> db : refresh_tokens (хеш)
+back --> front : access-токен + HttpOnly cookie refresh_token
+
+user -> front : записаться к священнику
+front -> back : POST /api/v1/appointments\n(Idempotency-Key)
+back --> front : 403 EMAIL_NOT_VERIFIED
+
+user -> mail : открывает письмо
+user -> front : переходит по ссылке
+front -> back : POST /api/v1/auth/verify-email {token}
+back -> db : UPDATE users SET email_verified_at
+back --> front : 204
+
+front -> back : POST /api/v1/appointments\n(тот же Idempotency-Key)
+back -> db : SELECT слот FOR UPDATE
+alt слот свободен
+  back -> db : INSERT appointments (requested)\n+ событие для отчёта
+  back --> front : 201 {appointment_id, status: requested}
+else слот уже занят
+  back --> front : 409 SLOT_TAKEN
+end
+@enduml

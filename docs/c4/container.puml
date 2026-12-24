@@ -1,11 +1,12 @@
 @startuml
 !include <C4/C4_Container>
 title CyberChurch — C4 L2: контейнеры
-Person(user, "Пользователь", "Посетитель, прихожанин, администратор")
+Person(user, "Пользователь", "Посетитель, прихожанин, священник, администратор")
 System_Ext(ai, "OpenRouter / The Hive", "ИИ")
+System_Ext(mail, "Почтовый сервер", "SMTP; в Docker Compose — Mailpit")
 System_Boundary(system, "CyberChurch") {
-Container(front, "Frontend", "React 18, TypeScript, Vite", "SPA в браузере")
-Container(back, "Backend API", "Python 3.12, FastAPI", "Авторизация, лавка, заказы, чат")
+Container(front, "Frontend", "React 18, TypeScript, Vite", "SPA; в Docker — собранный сайт с CSP")
+Container(back, "Backend API", "Python 3.12, FastAPI", "Авторизация, лавка, заказы, запись к священнику, чаты")
 Container(analytics, "Analytics API", "Python, FastAPI", "Метрики и аналитика")
 ContainerDb(db, "PostgreSQL", "PostgreSQL 16", "Данные приложения и аналитики")
 }
@@ -15,4 +16,5 @@ Rel(front, analytics, "Запрашивает статистику", "HTTP")
 Rel(back, db, "Читает и записывает", "SQL")
 Rel(analytics, db, "Агрегирует", "SQL")
 Rel(back, ai, "Получает ответы", "HTTPS")
+Rel(back, mail, "Письма подтверждения email", "SMTP")
 @enduml
