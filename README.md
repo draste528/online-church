@@ -37,6 +37,8 @@ docker compose up --build
 | PostgreSQL | localhost:5432 (`church_admin` / `church_dwh`) |
 | Mailpit (письма подтверждения email) | http://localhost:8025 |
 
+На новой базе сразу есть демо-товары, демо-пожертвования и демо-аккаунты администратора, священника со слотами записи и прихожанки (пароль и список — в [backend/README.md](backend/README.md#демо-аккаунты-только-разработка); в production их нет).
+
 Демо-пожертвования для статистики (`analytics/sql/03_seed_demo_donations.sql`) загружаются при **первом** старте пустой базы. Если том с базой уже существует, загрузите их вручную (команду можно запускать повторно, дубликатов не будет):
 ```bash
 docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh < analytics/sql/03_seed_demo_donations.sql
@@ -73,7 +75,7 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `OPENROUTER_API_KEY` | backend | пусто | ключ ИИ-консультанта; без ключа выбранного провайдера чат работает в демо-режиме |
 | `OPENROUTER_MODEL` | backend | `deepseek/deepseek-chat` | модель OpenRouter (можно несколько через запятую: следующая используется при перегрузке) |
 | `HIVE_API_KEY` / `HIVE_MODEL` | backend | пусто / `deepseek-ai/deepseek-v4.1-flash` | The Hive (при `CHAT_PROVIDER=hive`); остальные `HIVE_*` см. в [.env.example](.env.example) |
-| `SEED_ON_STARTUP` | backend | `true` | заполнить пустой каталог лавки демо-товарами при старте |
+| `SEED_ON_STARTUP` | backend | `true` | заполнить пустой каталог лавки демо-товарами при старте; вне production ещё и создать демо-аккаунты и слоты записи |
 | `ENVIRONMENT` | backend | `development` | `production` — без `JWT_SECRET` не стартует, cookie по умолчанию `Secure` |
 | `JWT_SECRET` | backend | **нет, обязательна** (в compose) | секрет подписи токенов входа, не короче 32 символов; в production без него backend не стартует |
 | `JWT_ALGORITHM` | backend | `HS256` | `HS256` / `HS384` / `HS512` |

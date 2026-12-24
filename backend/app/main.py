@@ -35,8 +35,10 @@ from .config import (
     login_lock_minutes,
     login_max_attempts,
     refresh_token_days,
+    seed_on_startup,
 )
-from .db import init_db, safe_database_url
+from .db import get_engine, init_db, safe_database_url
+from .demo import seed_demo
 from .logging_config import REQUEST_ID_HEADER, RequestLoggingMiddleware, configure_logging
 
 LOG_LEVEL = configure_logging()
@@ -83,8 +85,20 @@ def log_startup_report() -> None:
     available, detail = init_db()
     if available:
         log.info("Database: available")
+        if seed_on_startup() and not is_production():
+            seed_demo_data()
     else:
         log.error("Database: UNAVAILABLE (%s); donations, shop and orders will answer 503, chat keeps working", detail)
+
+
+def seed_demo_data() -> None:
+    """Demo accounts and slots (backend/app/demo.py); a failure is logged and never stops the start."""
+    try:
+        accounts, slots = seed_demo(get_engine())
+    except SQLAlchemyError as exc:
+        log.error("Demo data not loaded: %s", type(exc).__name__)
+        return
+    log.info("Demo data: %d accounts and %d slots created (password in backend/README.md)", accounts, slots)
 
 
 @asynccontextmanager
