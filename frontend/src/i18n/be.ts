@@ -74,7 +74,7 @@ export const be: Messages = {
     library: 'Малітвы і Біблія',
     donate: 'Ахвяраванні',
     chat: 'ШІ-кансультант',
-    appointments: 'Запісацца да святара', myAppointments: 'Мае запісы', priestAppointments: 'Заяўкі прыхаджан',
+    appointments: 'Запісацца да святара', myAppointments: 'Мае запісы', priestAppointments: 'Заяўкі прыхаджан', groupChat: 'Групавы чат',
   },
   appointments: {
     bookingTitle: 'Запіс да святара', bookingIntro: 'Выберыце святара, вольны час і мэту сустрэчы.',

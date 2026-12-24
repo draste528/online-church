@@ -79,6 +79,7 @@ export const ru = {
     appointments: 'Записаться к священнику',
     myAppointments: 'Мои записи',
     priestAppointments: 'Записи прихожан',
+    groupChat: 'Групповой чат',
   },
   appointments: {
     bookingTitle: 'Запись к священнику', bookingIntro: 'Выберите священника, свободное время и цель встречи.',

@@ -74,7 +74,7 @@ export const en: Messages = {
     library: 'Prayers & Bible',
     donate: 'Donations',
     chat: 'AI Consultant',
-    appointments: 'Book a priest', myAppointments: 'My appointments', priestAppointments: 'Parishioner requests',
+    appointments: 'Book a priest', myAppointments: 'My appointments', priestAppointments: 'Parishioner requests', groupChat: 'Group chat',
   },
   appointments: {
     bookingTitle: 'Book an appointment with a priest', bookingIntro: 'Choose a priest, an available time, and the purpose of your meeting.',
