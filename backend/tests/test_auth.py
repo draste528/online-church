@@ -1,3 +1,10 @@
+"""Accounts and authorization (BE-001, BE-006): smoke tests of the contract in docs/API.md.
+
+TODO(Anton): full set for TE-003, e.g. LOGIN_MAX_ATTEMPTS / LOGIN_LOCK_MINUTES / PASSWORD_MIN_LENGTH set
+via env, lock message minutes, parallel /refresh with one cookie, refresh after REFRESH_TOKEN_DAYS, bcrypt
+hash upgraded to Argon2id at login, user_id on orders and donations (guest, logged in, bad token -> 401),
+the create_admin command, Retry-After values, logs without email/password/tokens.
+"""
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -9,14 +16,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.config import cors_origins, jwt_secret
+from backend.app.core.security import TOKEN_AUDIENCE, TOKEN_ISSUER
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import RefreshToken, User
-from backend.app.security import login_throttle
 
 
 def browser() -> TestClient:
-    """A client with its own cookie jar. https, because the refresh cookie is Secure by default."""
+    """A client with its own cookie jar. https, so the cookie also comes back with COOKIE_SECURE=true."""
     return TestClient(app, base_url="https://testserver")
 
 
@@ -29,11 +36,12 @@ REFRESH = "/api/v1/auth/refresh"
 LOGOUT = "/api/v1/auth/logout"
 CHANGE_PASSWORD = "/api/v1/auth/change-password"
 PASSWORD = "Str0ngPass!"
+WRONG = "Wr0ngPass!"
 
 
 @pytest.fixture(autouse=True)
 def database():
-    """A fresh in-memory SQLite database and an empty login-failure counter for every test."""
+    """A fresh in-memory SQLite database and an empty cookie jar for every test."""
     engine = make_engine("sqlite://")
     init_db(engine, seed=False)
 
@@ -42,7 +50,6 @@ def database():
             yield session
 
     app.dependency_overrides[get_db] = override_db
-    login_throttle.clear()
     client.cookies.clear()
     yield engine
     app.dependency_overrides.pop(get_db, None)
@@ -80,11 +87,18 @@ def forge(payload: dict, secret: str | None = None, algorithm="HS256") -> str:
 # --- configuration ---------------------------------------------------------------------------------
 
 
-def test_missing_jwt_secret_stops_startup(monkeypatch):
+def test_missing_jwt_secret_stops_startup_in_production(monkeypatch):
     monkeypatch.delenv("JWT_SECRET")
+    monkeypatch.setenv("ENVIRONMENT", "production")
     with pytest.raises(RuntimeError, match="JWT_SECRET"):
         with TestClient(app):
             pass
+
+
+def test_missing_jwt_secret_in_development_uses_a_random_one(monkeypatch):
+    monkeypatch.delenv("JWT_SECRET")
+    assert len(jwt_secret()) >= 32
+    assert jwt_secret() == jwt_secret()  # stable within the process
 
 
 def test_short_jwt_secret_is_rejected(monkeypatch):
@@ -96,12 +110,19 @@ def test_short_jwt_secret_is_rejected(monkeypatch):
 # --- registration ----------------------------------------------------------------------------------
 
 
-def test_register_creates_parishioner_even_if_role_is_sent():
-    res = register(role="admin")
+def test_register_creates_a_parishioner():
+    res = register()
     assert res.status_code == 201
     body = res.json()
     assert body["username"] == "olga" and body["role"] == "parishioner"
     uuid.UUID(body["user_id"])
+
+
+@pytest.mark.parametrize("field", [{"role": "admin"}, {"is_deleted": True}, {"failed_login_attempts": 0}])
+def test_register_refuses_fields_outside_the_form(field):
+    res = register(**field)
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", next(iter(field))]
 
 
 def test_register_answers_with_the_me_profile():
@@ -200,7 +221,7 @@ def test_register_stores_password_hash_not_password(database):
     register()
     with Session(database) as session:
         stored = session.scalars(select(User)).one().password_hash
-    assert PASSWORD not in stored and stored.startswith("$2")
+    assert PASSWORD not in stored and stored.startswith("$argon2id$")
 
 
 def test_email_is_stored_lower_case_and_unique_ignoring_case(database):
@@ -234,8 +255,7 @@ def test_database_rejects_usernames_differing_only_in_case(database):
         "Abcdefg12",  # 9 characters
         "passwordpassword",  # no digit
         "1234567890",  # no letter
-        "a1" + "x" * 71,  # 73 bytes
-        "Пароль1" + "я" * 30,  # 37 characters but 74 bytes in UTF-8
+        "a1" + "x" * 127,  # 129 characters
     ],
 )
 def test_weak_or_too_long_password_is_rejected(password):
@@ -254,14 +274,22 @@ def test_password_equal_to_email_or_username_is_rejected(username, email, passwo
     assert res.json()["detail"][0]["loc"] == ["body", "password"]
 
 
-def test_72_byte_password_is_accepted():
-    password = "a1" + "x" * 70
+def test_128_character_password_is_accepted():
+    password = "Пароль1" + "я" * 121  # no byte limit with Argon2
     assert register(password=password).status_code == 201
     assert login(password=password).status_code == 200
 
 
-def test_bad_username_is_rejected():
-    assert register(username="o l g a").status_code == 422
+@pytest.mark.parametrize("password", ["qwerty123456", "Password123", "1q2w3e4r5t6y"])
+def test_common_password_is_rejected_ignoring_case(password):
+    res = register(password=password.upper())
+    assert res.status_code == 422
+    assert "распространён" in res.json()["detail"][0]["msg"]
+
+
+@pytest.mark.parametrize("username", ["o l g a", "ольга", "ol", "o" * 31])
+def test_bad_username_is_rejected(username):
+    assert register(username=username).status_code == 422
 
 
 # --- login -----------------------------------------------------------------------------------------
@@ -271,13 +299,13 @@ def test_login_returns_token_and_role():
     register()
     body = login().json()
     assert body["token_type"] == "bearer" and body["role"] == "parishioner"
-    assert body["expires_in"] == 60 * 60
+    assert body["expires_in"] == 15 * 60
     assert client.get(ME, headers=auth(body["access_token"])).json()["email"] == "olga@example.com"
 
 
 def test_wrong_password_and_unknown_email_give_the_same_401():
     register()
-    wrong = login(password="Wr0ngPass!")
+    wrong = login(password=WRONG)
     unknown = login(email="nobody@example.com")
     assert wrong.status_code == unknown.status_code == 401
     assert wrong.json() == unknown.json()
@@ -296,23 +324,41 @@ def test_deleted_user_cannot_log_in(database):
     assert login().status_code == 401
 
 
-def test_repeated_failures_block_login_even_with_right_password():
+def test_repeated_failures_lock_the_account_even_for_the_right_password():
+    register()
+    for _ in range(4):
+        assert login(password=WRONG).status_code == 401
+    assert login(password=WRONG).status_code == 423  # the fifth failure locks
+    res = login()
+    assert res.status_code == 423
+    assert "15 мин" in res.json()["detail"] and int(res.headers["Retry-After"]) > 0
+
+
+def test_lock_expires(database):
     register()
     for _ in range(5):
-        assert login(password="Wr0ngPass!").status_code == 401
-    res = login()
-    assert res.status_code == 429
-    assert int(res.headers["Retry-After"]) > 0
+        login(password=WRONG)
+    with Session(database) as session:
+        session.scalars(select(User)).one().locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+    assert login(password=WRONG).status_code == 401  # the count started over
+    assert login().status_code == 200
 
 
 def test_successful_login_resets_failure_counter():
     register()
     for _ in range(4):
-        login(password="Wr0ngPass!")
+        login(password=WRONG)
     assert login().status_code == 200
     for _ in range(4):
-        login(password="Wr0ngPass!")
+        login(password=WRONG)
     assert login().status_code == 200
+
+
+def test_login_records_last_login(database):
+    register()
+    login()
+    assert stored_user(database).last_login_at is not None
 
 
 # --- token checks ----------------------------------------------------------------------------------
@@ -324,21 +370,52 @@ def test_me_without_token_is_401():
     assert res.headers["WWW-Authenticate"] == "Bearer"
 
 
-@pytest.mark.parametrize("make_token", ["garbage", "other_secret", "alg_none", "expired", "no_exp", "bad_sub"])
+@pytest.mark.parametrize(
+    "make_token",
+    ["garbage", "other_secret", "alg_none", "expired", "no_exp", "bad_sub", "other_aud", "other_iss", "hs512"],
+)
 def test_invalid_tokens_are_401(make_token):
     register()
     user_id = client.get(ME, headers=auth(token_for())).json()["user_id"]
     now = datetime.now(timezone.utc)
-    claims = {"sub": user_id, "iat": now, "exp": now + timedelta(hours=1)}
+    claims = {
+        "sub": user_id,
+        "role": "admin",
+        "iat": now,
+        "exp": now + timedelta(hours=1),
+        "jti": "x",
+        "iss": TOKEN_ISSUER,
+        "aud": TOKEN_AUDIENCE,
+    }
     token = {
         "garbage": lambda: "not-a-jwt",
         "other_secret": lambda: forge(claims, secret="another-secret-of-the-required-length-000"),
         "alg_none": lambda: jwt.encode(claims, None, algorithm="none"),
         "expired": lambda: forge({**claims, "exp": now - timedelta(seconds=1)}),
-        "no_exp": lambda: forge({"sub": user_id, "iat": now}),
+        "no_exp": lambda: forge({k: v for k, v in claims.items() if k != "exp"}),
         "bad_sub": lambda: forge({**claims, "sub": "not-a-uuid"}),
+        "other_aud": lambda: forge({**claims, "aud": "someone-else"}),
+        "other_iss": lambda: forge({**claims, "iss": "someone-else"}),
+        "hs512": lambda: forge(claims, algorithm="HS512"),  # only JWT_ALGORITHM is accepted
     }[make_token]()
     assert client.get(ME, headers=auth(token)).status_code == 401
+
+
+def test_forged_claims_with_the_right_secret_are_accepted_but_role_comes_from_the_database():
+    """The control case for the test above: only the parts that differ make a token invalid."""
+    register()
+    user_id = client.get(ME, headers=auth(token_for())).json()["user_id"]
+    now = datetime.now(timezone.utc)
+    claims = {"sub": user_id, "role": "admin", "iat": now, "exp": now + timedelta(minutes=5), "jti": "x"}
+    token = forge({**claims, "iss": TOKEN_ISSUER, "aud": TOKEN_AUDIENCE})
+    assert client.get(ME, headers=auth(token)).json()["role"] == "parishioner"
+
+
+def test_access_token_claims():
+    register()
+    claims = jwt.decode(token_for(), jwt_secret(), algorithms=["HS256"], audience=TOKEN_AUDIENCE)
+    assert {"sub", "role", "iat", "exp", "jti", "iss", "aud"} <= set(claims)
+    assert claims["role"] == "parishioner" and claims["iss"] == TOKEN_ISSUER
 
 
 def test_token_of_deleted_user_is_rejected(database):
@@ -399,6 +476,12 @@ def test_admin_role_change_validation(database):
 # --- refresh cookie, logout ------------------------------------------------------------------------
 
 
+def use_cookie(browser_: TestClient, token: str) -> None:
+    """Replace the refresh cookie in a client's jar (the jar stores host "testserver" as "testserver.local")."""
+    browser_.cookies.clear()
+    browser_.cookies.set("refresh_token", token, domain="testserver.local", path="/api/v1/auth")
+
+
 def set_cookie_header(res) -> str:
     return "; ".join(v for k, v in res.headers.multi_items() if k == "set-cookie")
 
@@ -407,21 +490,27 @@ def test_login_sets_http_only_refresh_cookie():
     register()
     cookie = set_cookie_header(login())
     assert cookie.startswith("refresh_token=")
-    for flag in ("HttpOnly", "SameSite=strict", "Path=/api/v1/auth", "Secure", "Max-Age=2592000"):
+    for flag in ("HttpOnly", "SameSite=strict", "Path=/api/v1/auth", f"Max-Age={7 * 24 * 3600}"):
         assert flag in cookie, cookie
+    assert "Secure" not in cookie  # COOKIE_SECURE defaults to false outside production
+    assert "refresh_token" not in login().json()  # never in the body
 
 
-def test_cookie_without_secure_flag_when_disabled(monkeypatch):
-    monkeypatch.setenv("COOKIE_SECURE", "false")
+@pytest.mark.parametrize(("env", "secure"), [({"COOKIE_SECURE": "true"}, True), ({"ENVIRONMENT": "production"}, True)])
+def test_cookie_secure_flag(monkeypatch, env, secure):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
     register()
-    assert "Secure" not in set_cookie_header(login())
+    assert ("Secure" in set_cookie_header(login())) is secure
 
 
 def test_refresh_returns_new_access_token_like_login():
     register()
     login()
+    old_cookie = client.cookies["refresh_token"]
     res = client.post(REFRESH)  # only the cookie, as after F5
     assert res.status_code == 200
+    assert client.cookies["refresh_token"] != old_cookie  # rotated
     body = res.json()
     assert set(body) == {"access_token", "token_type", "expires_in", "role"}
     assert body["token_type"] == "bearer" and body["role"] == "parishioner"
@@ -430,7 +519,7 @@ def test_refresh_returns_new_access_token_like_login():
 
 def test_refresh_without_or_with_unknown_cookie_is_401():
     assert client.post(REFRESH).status_code == 401
-    client.cookies.set("refresh_token", "made-up", domain="testserver", path="/api/v1/auth")
+    use_cookie(client, "made-up")
     assert client.post(REFRESH).status_code == 401
 
 
@@ -439,8 +528,35 @@ def test_refresh_token_is_stored_hashed(database):
     login()
     token = client.cookies["refresh_token"]
     with Session(database) as session:
-        stored = session.scalars(select(RefreshToken.token_hash)).one()
-    assert token not in stored and len(stored) == 64
+        row = session.scalars(select(RefreshToken)).one()
+    assert token not in row.token_hash and len(row.token_hash) == 64
+    assert row.user_agent == "testclient" and row.revoked_at is None
+
+
+def test_reused_refresh_token_logs_out_every_device_of_that_login():
+    register()
+    login()
+    stolen = client.cookies["refresh_token"]
+    assert client.post(REFRESH).status_code == 200  # the owner rotates; `stolen` is now revoked
+    current = client.cookies["refresh_token"]
+
+    thief = browser()
+    use_cookie(thief, stolen)
+    assert thief.post(REFRESH).status_code == 401
+    use_cookie(client, current)
+    assert client.post(REFRESH).status_code == 401  # the whole family is revoked
+
+
+def test_reuse_does_not_touch_other_logins():
+    register()
+    login()
+    other = browser()
+    other.post(LOGIN, json={"email": "olga@example.com", "password": PASSWORD})
+    stolen = client.cookies["refresh_token"]
+    client.post(REFRESH)
+    use_cookie(client, stolen)
+    assert client.post(REFRESH).status_code == 401
+    assert other.post(REFRESH).status_code == 200
 
 
 def test_expired_refresh_token_is_401(database):
@@ -471,7 +587,7 @@ def test_logout_revokes_refresh_token_and_deletes_cookie():
     assert cookie.startswith("refresh_token=") and "Max-Age=0" in cookie and "Path=/api/v1/auth" in cookie
     assert client.post(REFRESH).status_code == 401
     # The revoked token is useless even if someone kept a copy of the cookie.
-    client.cookies.set("refresh_token", stolen, domain="testserver", path="/api/v1/auth")
+    use_cookie(client, stolen)
     assert client.post(REFRESH).status_code == 401
 
 
@@ -568,7 +684,7 @@ def test_change_password():
 
 def test_change_password_with_wrong_current_password_is_422_on_that_field():
     register()
-    res = change_password(token_for(), current="Wr0ngPass!")
+    res = change_password(token_for(), current=WRONG)
     assert res.status_code == 422
     assert res.json()["detail"][0]["loc"] == ["body", "current_password"]
     assert login().status_code == 200
@@ -591,16 +707,32 @@ def test_change_password_revokes_other_sessions_but_keeps_this_one():
     assert client.post(REFRESH).status_code == 200  # this browser got a fresh cookie
 
 
-def test_change_password_guessing_is_throttled():
+def test_change_password_guessing_locks_the_account():
     register()
     token = token_for()
-    for _ in range(5):
-        change_password(token, current="Wr0ngPass!")
-    assert change_password(token).status_code == 429
+    for _ in range(4):
+        assert change_password(token, current=WRONG).status_code == 422
+    assert change_password(token, current=WRONG).status_code == 423
+    assert change_password(token).status_code == 423
+    assert login().status_code == 423
 
 
 def test_change_password_needs_a_token():
     assert client.post(CHANGE_PASSWORD, json={"current_password": "a", "new_password": "b"}).status_code == 401
+
+
+# --- per-IP rate limit ---------------------------------------------------------------------------
+
+
+def test_auth_endpoints_share_a_per_ip_rate_limit(monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT_PER_MINUTE", "3")
+    assert client.post(REFRESH).status_code == 401
+    assert client.post(LOGOUT).status_code == 204
+    assert client.get(ME).status_code == 401
+    res = login()
+    assert res.status_code == 429
+    assert 1 <= int(res.headers["Retry-After"]) <= 60
+    assert client.get("/api/v1/items").status_code != 429  # other routes are not limited
 
 
 # --- CORS ------------------------------------------------------------------------------------------

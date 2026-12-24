@@ -70,6 +70,17 @@ test('network failure does not revoke the session', async () => {
   finally { globalThis.fetch = original; }
 });
 
+test('another service gets the same access token on its own address', async () => {
+  const api = await client();
+  api.connectAuth({ token: () => 'access', accept() {}, expire() {} });
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([url, new Headers(init.headers).get('Authorization')]); return json(200); };
+  try {
+    await api.authenticatedFetch('/api/v1/analytics/summary', {}, 'https://analytics.test');
+    assert.deepEqual(calls, [['https://analytics.test/api/v1/analytics/summary', 'Bearer access']]);
+  } finally { globalThis.fetch = original; }
+});
 test('redirect rejects external, protocol-relative and backslash paths', async () => {
   globalThis.window = { location: { origin: 'https://church.test' } };
   const { safeNext } = await moduleFrom('../src/auth/redirect.ts');
@@ -83,4 +94,9 @@ test('password rules match SCRUM-30 length, letters, digits and identity', async
   for (const value of ['short1', 'OnlyLettersHere', '12345678900', 'a1'.repeat(65)]) assert.equal(passwordIssue(value), 'password_rule');
   assert.equal(passwordIssue('Username123', '', 'username123'), 'identity_rule');
   assert.equal(passwordIssue('Приход2026!'), undefined);
+});
+test('username rule matches the backend: 3-30 Latin letters, digits, _ . -', async () => {
+  const { usernameIssue } = await moduleFrom('../src/auth/validation.ts');
+  for (const value of ['ab', 'a'.repeat(31), 'Ольга', 'with space', 'olga\n']) assert.equal(usernameIssue(value), 'username_rule', value);
+  for (const value of ['abc', 'a'.repeat(30), 'Olga_1.2-3']) assert.equal(usernameIssue(value), undefined, value);
 });

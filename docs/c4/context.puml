@@ -5,7 +5,10 @@ Person(visitor, "Посетитель / прихожанин", "Пользует
 Person(staff, "Священник / администратор", "Работа с записями и доступом")
 System(church, "CyberChurch", "Веб-приложение православного прихода")
 System_Ext(ai, "OpenRouter / The Hive", "Внешний провайдер ИИ")
+System_Ext(mail, "Почтовый сервер", "SMTP; в разработке — Mailpit")
 Rel(visitor, church, "Использует", "HTTPS")
 Rel(staff, church, "Работает", "HTTPS")
 Rel(church, ai, "Запрашивает ответы ИИ", "HTTPS API")
+Rel(church, mail, "Отправляет письма подтверждения email", "SMTP")
+Rel(visitor, mail, "Получает ссылку подтверждения")
 @enduml

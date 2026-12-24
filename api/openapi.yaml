@@ -9,8 +9,9 @@ paths:
       tags:
       - Auth
       summary: Register
-      description: Register a parishioner. Email and username are unique ignoring
-        case. Answers with the /me profile.
+      description: 'Register a parishioner. Email and username are unique ignoring case. Answers with the /me profile.
+
+        A letter with a verification link is sent after the response.'
       operationId: register_api_v1_auth_register_post
       requestBody:
         content:
@@ -25,21 +26,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '409':
+          description: Конфликт с текущим состоянием
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/verify-email:
+    post:
+      tags:
+      - Auth
+      summary: Verify Email
+      description: Confirm the address with the token of the emailed link (valid for 24 hours). No access token needed.
+      operationId: verify_email_api_v1_auth_verify_email_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailIn'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '400':
+          description: Запрос нельзя выполнить
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/resend-verification:
+    post:
+      tags:
+      - Auth
+      summary: Resend Verification
+      description: Send the verification letter again, at most once a minute. Does nothing for a verified address.
+      operationId: resend_verification_api_v1_auth_resend_verification_post
+      responses:
+        '204':
+          description: Successful Response
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+      security:
+      - HTTPBearer: []
   /api/v1/auth/login:
     post:
       tags:
       - Auth
       summary: Login
-      description: 'Exchange email and password for an access token; the refresh token
-        goes to an HttpOnly cookie.
+      description: 'Exchange email and password for an access token; the refresh token goes to an HttpOnly cookie.
 
-        Too many failures answer 429.'
+        Wrong email or password: 401. Too many failures in a row: the account is locked (423).'
       operationId: login_api_v1_auth_login_post
       requestBody:
         content:
@@ -54,6 +107,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '423':
+          description: Аккаунт временно заблокирован, см. заголовок Retry-After
         '422':
           description: Validation Error
           content:
@@ -65,8 +127,9 @@ paths:
       tags:
       - Auth
       summary: Refresh
-      description: A new access token for the refresh cookie (after F5 or when the
-        access token expired).
+      description: 'A new access token and a new refresh cookie for the current one (rotation). The presented token is
+
+        revoked; presenting a revoked token again means it was stolen: every token of that login is revoked.'
       operationId: refresh_api_v1_auth_refresh_post
       parameters:
       - name: refresh_token
@@ -84,6 +147,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
         '422':
           description: Validation Error
           content:
@@ -95,8 +165,7 @@ paths:
       tags:
       - Auth
       summary: Logout
-      description: Revoke the session behind the cookie and delete the cookie. Works
-        without an access token.
+      description: Revoke the refresh token behind the cookie and delete the cookie. Works without an access token.
       operationId: logout_api_v1_auth_logout_post
       parameters:
       - name: refresh_token
@@ -110,6 +179,10 @@ paths:
       responses:
         '204':
           description: Successful Response
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
         '422':
           description: Validation Error
           content:
@@ -130,14 +203,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
       security:
       - HTTPBearer: []
     patch:
       tags:
       - Auth
       summary: Update Me
-      description: Change name, city, birth year, language or analytics consent. Withdrawn
-        consent erases birth year and city.
+      description: Change name, city, birth year, language or analytics consent. Withdrawn consent erases birth year and city.
       operationId: update_me_api_v1_auth_me_patch
       requestBody:
         content:
@@ -152,6 +231,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
         '422':
           description: Validation Error
           content:
@@ -165,8 +251,9 @@ paths:
       tags:
       - Auth
       summary: Change Password
-      description: Set a new password. Every session (refresh cookie) is revoked;
-        this browser gets a fresh cookie.
+      description: 'Set a new password. Every refresh token of the user is revoked (all devices are logged out);
+
+        this browser gets a fresh cookie. Wrong current passwords count towards the login lockout.'
       operationId: change_password_api_v1_auth_change_password_post
       requestBody:
         content:
@@ -177,6 +264,15 @@ paths:
       responses:
         '204':
           description: Successful Response
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '423':
+          description: Аккаунт временно заблокирован, см. заголовок Retry-After
         '422':
           description: Validation Error
           content:
@@ -190,8 +286,7 @@ paths:
       tags:
       - Users
       summary: Change Role
-      description: 'Admin only: make a user a parishioner, priest or admin. The change
-        applies to existing tokens at once.'
+      description: 'Admin only: make a user a parishioner, priest or admin. The change applies to existing tokens at once.'
       operationId: change_role_api_v1_users__user_id__role_patch
       security:
       - HTTPBearer: []
@@ -216,6 +311,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserOut'
+        '503':
+          description: База данных временно недоступна
+        '400':
+          description: Запрос нельзя выполнить
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '403':
+          description: Недостаточно прав
+        '404':
+          description: Не найдено
         '422':
           description: Validation Error
           content:
@@ -227,8 +333,7 @@ paths:
       tags:
       - Shop
       summary: List Items
-      description: Return shop items with optional filters (category, availability,
-        text, price range) and sorting.
+      description: Return shop items with optional filters (category, availability, text, price range) and sorting.
       operationId: list_items_api_v1_items_get
       parameters:
       - name: category
@@ -291,6 +396,8 @@ paths:
                 items:
                   $ref: '#/components/schemas/Item'
                 title: Response List Items Api V1 Items Get
+        '503':
+          description: База данных временно недоступна
         '422':
           description: Validation Error
           content:
@@ -314,11 +421,14 @@ paths:
                   $ref: '#/components/schemas/CategoryInfo'
                 type: array
                 title: Response List Categories Api V1 Items Categories Get
+        '503':
+          description: База данных временно недоступна
   /api/v1/items/{item_id}:
     get:
       tags:
       - Shop
       summary: Get Item
+      description: One shop item.
       operationId: get_item_api_v1_items__item_id__get
       parameters:
       - name: item_id
@@ -335,6 +445,123 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Item'
+        '503':
+          description: База данных временно недоступна
+        '404':
+          description: Не найдено
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/search:
+    get:
+      tags:
+      - Search
+      summary: Search
+      description: Shop items that contain every word of `q`, with filters, sorting and paging.
+      operationId: search_api_v1_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Words to find in the title and the description
+          title: Q
+        description: Words to find in the title and the description
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          title: Category
+      - name: min_price
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+          title: Min Price
+      - name: max_price
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+          title: Max Price
+      - name: date_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: Added on or after this day (UTC)
+          title: Date From
+        description: Added on or after this day (UTC)
+      - name: date_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: Added on or before this day (UTC)
+          title: Date To
+        description: Added on or before this day (UTC)
+      - name: in_stock
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: In Stock
+      - name: sort
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/SearchSort'
+          default: relevance
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 10000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 12
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '503':
+          description: База данных временно недоступна
         '422':
           description: Validation Error
           content:
@@ -346,8 +573,9 @@ paths:
       tags:
       - Shop
       summary: Create Order
-      description: Check the cart against stock, save the order and decrease stock,
-        all in one transaction.
+      description: 'Check the cart against stock, save the order and decrease stock, all in one transaction.
+
+        Guests may order; with a Bearer token the order is linked to the user.'
       operationId: create_order_api_v1_orders_post
       requestBody:
         content:
@@ -362,6 +590,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderOut'
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '404':
+          description: Не найдено
+        '409':
+          description: Конфликт с текущим состоянием
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/orders/{order_id}:
+    get:
+      tags:
+      - Shop
+      summary: Get Order
+      description: Order with its lines and status history (oldest event first).
+      operationId: get_order_api_v1_orders__order_id__get
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailsOut'
+        '503':
+          description: База данных временно недоступна
+        '404':
+          description: Не найдено
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/orders/{order_id}/status:
+    patch:
+      tags:
+      - Shop
+      summary: Change Order Status
+      description: 'Admin or priest only. Move the order to the next status; cancelling returns its items to stock
+
+        in the same transaction.'
+      operationId: change_order_status_api_v1_orders__order_id__status_patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusChangeIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailsOut'
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '403':
+          description: Недостаточно прав
+        '404':
+          description: Не найдено
+        '409':
+          description: Конфликт с текущим состоянием
         '422':
           description: Validation Error
           content:
@@ -373,8 +695,7 @@ paths:
       tags:
       - Chat
       summary: Send Message
-      description: Answer a parishioner's message. Real AI reply when a key is configured,
-        demo reply otherwise.
+      description: Answer a parishioner's message. Real AI reply when a key is configured, demo reply otherwise.
       operationId: send_message_api_v1_chats_messages_post
       requestBody:
         content:
@@ -389,6 +710,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatMessageOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '502':
+          description: ИИ-сервис ответил ошибкой
+        '504':
+          description: ИИ-сервис не ответил вовремя
         '422':
           description: Validation Error
           content:
@@ -400,7 +727,9 @@ paths:
       tags:
       - Donations
       summary: Create Donation
-      description: Accept a (fake) card payment and record the donation as completed.
+      description: 'Accept a (fake) card payment and record the donation as completed.
+
+        Guests may donate; with a Bearer token the donation is linked to the user.'
       operationId: create_donation_api_v1_donations_post
       requestBody:
         content:
@@ -415,6 +744,309 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DonationOut'
+        '503':
+          description: База данных временно недоступна
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/priests:
+    get:
+      tags:
+      - Appointments
+      summary: List Priests
+      description: Priests a parishioner can book; priests and admins have no use for the list.
+      operationId: list_priests_api_v1_priests_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/PersonOut'
+                type: array
+                title: Response List Priests Api V1 Priests Get
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+      security:
+      - HTTPBearer: []
+  /api/v1/appointments/slots:
+    get:
+      tags:
+      - Appointments
+      summary: List Slots
+      description: 'Slots of a priest on a Moscow day. The priest sees all of their own slots, everyone else only those
+
+        that can still be booked.'
+      operationId: list_slots_api_v1_appointments_slots_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: priest_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Priest Id
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Moscow day, YYYY-MM-DD
+          title: Date
+        description: Moscow day, YYYY-MM-DD
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SlotOut'
+                title: Response List Slots Api V1 Appointments Slots Get
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Appointments
+      summary: Open Slot
+      description: Priest only. Open a half-hour slot (hh:00 or hh:30) in the future, at most BOOKING_DAYS days ahead.
+      operationId: open_slot_api_v1_appointments_slots_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlotIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotOut'
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '403':
+          description: Недостаточно прав
+        '409':
+          description: Конфликт с текущим состоянием
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments/slots/{slot_id}:
+    delete:
+      tags:
+      - Appointments
+      summary: Close Slot
+      description: Priest only. Close one's own free slot; somebody else's slot is 404.
+      operationId: close_slot_api_v1_appointments_slots__slot_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: slot_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Slot Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '403':
+          description: Недостаточно прав
+        '404':
+          description: Не найдено
+        '409':
+          description: Конфликт с текущим состоянием
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments:
+    post:
+      tags:
+      - Appointments
+      summary: Create Appointment
+      description: 'Parishioner with a verified email only. Book an open slot. Repeating the request with the same
+
+        Idempotency-Key returns the first result and books nothing; the same key with another body is 409.'
+      operationId: create_appointment_api_v1_appointments_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: idempotency-key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: A new UUID per booking; the same one on a retry
+          title: Idempotency-Key
+        description: A new UUID per booking; the same one on a retry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentCreated'
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '403':
+          description: Недостаточно прав
+        '404':
+          description: Не найдено
+        '409':
+          description: Конфликт с текущим состоянием
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Appointments
+      summary: List Appointments
+      description: A parishioner's own requests or the requests assigned to the priest, newest first.
+      operationId: list_appointments_api_v1_appointments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000000
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentPage'
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '403':
+          description: Недостаточно прав
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/appointments/{appointment_id}:
+    patch:
+      tags:
+      - Appointments
+      summary: Change Appointment Status
+      description: 'Priest only. Approve or reject a request before the meeting starts, complete an approved one after it
+        has
+
+        ended. Somebody else''s request is 404. Rejecting frees the slot.'
+      operationId: change_appointment_status_api_v1_appointments__appointment_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: appointment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Appointment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentStatusIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentOut'
+        '401':
+          description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
+            пароль'
+        '503':
+          description: База данных временно недоступна
+        '403':
+          description: Недостаточно прав
+        '404':
+          description: Не найдено
+        '409':
+          description: Конфликт с текущим состоянием
         '422':
           description: Validation Error
           content:
@@ -426,6 +1058,7 @@ paths:
       tags:
       - Analytics
       summary: Get Appointment Summary
+      description: Admin only. Weekly totals; weeks with fewer than 5 requests are suppressed.
       operationId: get_appointment_summary_api_v1_analytics_appointments_summary_get
       responses:
         '200':
@@ -444,222 +1077,6 @@ paths:
           description: Витрина временно недоступна
       security:
       - HTTPBearer: []
-  /api/v1/priests:
-    get:
-      tags:
-      - Appointments
-      summary: Priests
-      operationId: priests_api_v1_priests_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/Person'
-                type: array
-                title: Response Priests Api V1 Priests Get
-      security:
-      - HTTPBearer: []
-  /api/v1/appointments/slots:
-    get:
-      tags:
-      - Appointments
-      summary: Slots
-      operationId: slots_api_v1_appointments_slots_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: priest_id
-        in: query
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Priest Id
-      - name: date
-        in: query
-        required: true
-        schema:
-          type: string
-          format: date
-          title: Date
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Slot'
-                title: Response Slots Api V1 Appointments Slots Get
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    post:
-      tags:
-      - Appointments
-      summary: Create Slot
-      operationId: create_slot_api_v1_appointments_slots_post
-      security:
-      - HTTPBearer: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Opening'
-      responses:
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Slot'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/appointments/slots/{slot_id}:
-    delete:
-      tags:
-      - Appointments
-      summary: Close Slot
-      operationId: close_slot_api_v1_appointments_slots__slot_id__delete
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: slot_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Slot Id
-      responses:
-        '204':
-          description: Successful Response
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/appointments:
-    post:
-      tags:
-      - Appointments
-      summary: Book
-      operationId: book_api_v1_appointments_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: idempotency-key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Idempotency-Key
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Booking'
-      responses:
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Created'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    get:
-      tags:
-      - Appointments
-      summary: Appointments
-      operationId: appointments_api_v1_appointments_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 100
-          minimum: 1
-          default: 20
-          title: Limit
-      - name: offset
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 0
-          default: 0
-          title: Offset
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Page'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/appointments/{appointment_id}:
-    patch:
-      tags:
-      - Appointments
-      summary: Change
-      operationId: change_api_v1_appointments__appointment_id__patch
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: appointment_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Appointment Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Change'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Details'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /health:
     get:
       tags:
@@ -675,6 +1092,137 @@ paths:
               schema: {}
 components:
   schemas:
+    AppointmentCreated:
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+          title: Appointment Id
+        status:
+          type: string
+          const: requested
+          title: Status
+          default: requested
+      type: object
+      required:
+      - appointment_id
+      title: AppointmentCreated
+    AppointmentIn:
+      properties:
+        priest_id:
+          type: string
+          format: uuid
+          title: Priest Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        appointment_type:
+          type: string
+          enum:
+          - confession
+          - pastoral_talk
+          - baptism_counseling
+          title: Appointment Type
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+      additionalProperties: false
+      type: object
+      required:
+      - priest_id
+      - scheduled_at
+      - appointment_type
+      title: AppointmentIn
+    AppointmentOut:
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+          title: Appointment Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        appointment_type:
+          type: string
+          enum:
+          - confession
+          - pastoral_talk
+          - baptism_counseling
+          title: Appointment Type
+        status:
+          type: string
+          enum:
+          - requested
+          - approved
+          - rejected
+          - completed
+          title: Status
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        priest:
+          $ref: '#/components/schemas/PersonOut'
+        parishioner:
+          $ref: '#/components/schemas/PersonOut'
+      type: object
+      required:
+      - appointment_id
+      - scheduled_at
+      - created_at
+      - appointment_type
+      - status
+      - notes
+      - priest
+      - parishioner
+      title: AppointmentOut
+    AppointmentPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AppointmentOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: AppointmentPage
+    AppointmentStatusIn:
+      properties:
+        status:
+          type: string
+          enum:
+          - approved
+          - rejected
+          - completed
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      title: AppointmentStatusIn
     AppointmentSummary:
       properties:
         timezone:
@@ -734,30 +1282,6 @@ components:
       - completed
       - suppressed
       title: AppointmentWeek
-    Booking:
-      properties:
-        scheduled_at:
-          type: string
-          format: date-time
-          title: Scheduled At
-        priest_id:
-          type: string
-          format: uuid
-          title: Priest Id
-        appointment_type:
-          type: string
-          enum:
-          - confession
-          - pastoral_talk
-          - baptism_counseling
-          title: Appointment Type
-      additionalProperties: false
-      type: object
-      required:
-      - scheduled_at
-      - priest_id
-      - appointment_type
-      title: Booking
     CategoryInfo:
       properties:
         category:
@@ -771,20 +1295,6 @@ components:
       - category
       - count
       title: CategoryInfo
-    Change:
-      properties:
-        status:
-          type: string
-          enum:
-          - approved
-          - rejected
-          - completed
-          title: Status
-      additionalProperties: false
-      type: object
-      required:
-      - status
-      title: Change
     ChangePasswordIn:
       properties:
         current_password:
@@ -825,8 +1335,7 @@ components:
         disclaimer:
           type: string
           title: Disclaimer
-          default: Разговор с ИИ-консультантом не заменяет таинство исповеди и личную
-            беседу со священником.
+          default: Разговор с ИИ-консультантом не заменяет таинство исповеди и личную беседу со священником.
         mode:
           type: string
           enum:
@@ -838,71 +1347,12 @@ components:
       - reply
       - mode
       title: ChatMessageOut
-    Created:
-      properties:
-        appointment_id:
-          type: string
-          format: uuid
-          title: Appointment Id
-        status:
-          type: string
-          const: requested
-          title: Status
-          default: requested
-      type: object
-      required:
-      - appointment_id
-      title: Created
-    Details:
-      properties:
-        appointment_id:
-          type: string
-          format: uuid
-          title: Appointment Id
-        scheduled_at:
-          type: string
-          format: date-time
-          title: Scheduled At
-        created_at:
-          type: string
-          format: date-time
-          title: Created At
-        appointment_type:
-          type: string
-          enum:
-          - confession
-          - pastoral_talk
-          - baptism_counseling
-          title: Appointment Type
-        status:
-          type: string
-          enum:
-          - requested
-          - approved
-          - rejected
-          - completed
-          title: Status
-        priest:
-          $ref: '#/components/schemas/Person'
-        parishioner:
-          $ref: '#/components/schemas/Person'
-      type: object
-      required:
-      - appointment_id
-      - scheduled_at
-      - created_at
-      - appointment_type
-      - status
-      - priest
-      - parishioner
-      title: Details
     DonationIn:
       properties:
         amount:
           anyOf:
           - type: number
           - type: string
-            pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$
           title: Amount
         target_fund:
           type: string
@@ -1069,17 +1519,59 @@ components:
       - email
       - password
       title: LoginIn
-    Opening:
+    OrderDetailsOut:
       properties:
-        scheduled_at:
+        order_id:
+          type: string
+          format: uuid
+          title: Order Id
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        created_at:
           type: string
           format: date-time
-          title: Scheduled At
-      additionalProperties: false
+          title: Created At
+        total:
+          type: number
+          title: Total
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineOut'
+          type: array
+          title: Lines
+        history:
+          items:
+            $ref: '#/components/schemas/OrderEventOut'
+          type: array
+          title: History
       type: object
       required:
-      - scheduled_at
-      title: Opening
+      - order_id
+      - status
+      - created_at
+      - total
+      - lines
+      - history
+      title: OrderDetailsOut
+    OrderEventOut:
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        at:
+          type: string
+          format: date-time
+          title: At
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - status
+      - at
+      - note
+      title: OrderEventOut
     OrderIn:
       properties:
         lines:
@@ -1165,30 +1657,16 @@ components:
       - lines
       - total
       title: OrderOut
-    Page:
-      properties:
-        items:
-          items:
-            $ref: '#/components/schemas/Details'
-          type: array
-          title: Items
-        total:
-          type: integer
-          title: Total
-        limit:
-          type: integer
-          title: Limit
-        offset:
-          type: integer
-          title: Offset
-      type: object
-      required:
-      - items
-      - total
-      - limit
-      - offset
-      title: Page
-    Person:
+    OrderStatus:
+      type: string
+      enum:
+      - accepted
+      - assembling
+      - ready
+      - completed
+      - cancelled
+      title: OrderStatus
+    PersonOut:
       properties:
         user_id:
           type: string
@@ -1209,7 +1687,7 @@ components:
       - user_id
       - first_name
       - last_name
-      title: Person
+      title: PersonOut
     ProfileIn:
       properties:
         first_name:
@@ -1251,8 +1729,7 @@ components:
           title: Analytics Consent
       type: object
       title: ProfileIn
-      description: PATCH /me. Other fields (role, email, username, ...) are ignored.
-        A missing field stays unchanged.
+      description: PATCH /me. Other fields (role, email, username, ...) are ignored. A missing field stays unchanged.
     RegisterIn:
       properties:
         first_name:
@@ -1289,9 +1766,9 @@ components:
           title: Preferred Language
         username:
           type: string
-          maxLength: 50
+          maxLength: 30
           minLength: 3
-          pattern: ^[\w.-]+$
+          pattern: ^[a-zA-Z0-9_.-]+$
           title: Username
         email:
           type: string
@@ -1349,6 +1826,7 @@ components:
             - desktop
           - type: 'null'
           title: Device Type
+      additionalProperties: false
       type: object
       required:
       - username
@@ -1368,7 +1846,87 @@ components:
       required:
       - role
       title: RoleIn
-    Slot:
+    SearchHit:
+      properties:
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+        title:
+          type: string
+          title: Title
+        snippet:
+          type: string
+          title: Snippet
+        category:
+          type: string
+          title: Category
+        price:
+          type: number
+          title: Price
+        is_available:
+          type: boolean
+          title: Is Available
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - item_id
+      - title
+      - snippet
+      - category
+      - price
+      - is_available
+      - created_at
+      title: SearchHit
+    SearchResult:
+      properties:
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        size:
+          type: integer
+          title: Size
+        items:
+          items:
+            $ref: '#/components/schemas/SearchHit'
+          type: array
+          title: Items
+      type: object
+      required:
+      - total
+      - page
+      - size
+      - items
+      title: SearchResult
+    SearchSort:
+      type: string
+      enum:
+      - relevance
+      - price_asc
+      - price_desc
+      - title
+      - newest
+      title: SearchSort
+    SlotIn:
+      properties:
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+      additionalProperties: false
+      type: object
+      required:
+      - scheduled_at
+      title: SlotIn
+    SlotOut:
       properties:
         slot_id:
           type: string
@@ -1386,7 +1944,7 @@ components:
       - slot_id
       - scheduled_at
       - is_free
-      title: Slot
+      title: SlotOut
     SortOrder:
       type: string
       enum:
@@ -1395,6 +1953,20 @@ components:
       - price_desc
       - title
       title: SortOrder
+    StatusChangeIn:
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        note:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - status
+      title: StatusChangeIn
     TokenOut:
       properties:
         access_token:
@@ -1441,6 +2013,9 @@ components:
         role:
           type: string
           title: Role
+        email_verified:
+          type: boolean
+          title: Email Verified
         analytics_consent:
           type: boolean
           title: Analytics Consent
@@ -1467,6 +2042,7 @@ components:
       - first_name
       - last_name
       - role
+      - email_verified
       - analytics_consent
       - birth_year
       - city
@@ -1498,6 +2074,16 @@ components:
       - msg
       - type
       title: ValidationError
+    VerifyEmailIn:
+      properties:
+        token:
+          type: string
+          maxLength: 2048
+          title: Token
+      type: object
+      required:
+      - token
+      title: VerifyEmailIn
   securitySchemes:
     HTTPBearer:
       type: http

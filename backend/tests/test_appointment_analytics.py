@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 
 from analytics.src.api.main import app as analytics_app
 from analytics.src.loaders.appointment_metrics import run
+from backend.app.core.security import create_access_token
 from backend.app.db import get_db, make_engine
 from backend.app.main import app
 from backend.app.models import User
-from backend.app.security import create_access_token
 
 URL = "/api/v1/analytics/appointments/summary"
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -85,7 +85,7 @@ def auth(engine, role):
         user = User(username=name, email=f"{name}@example.test", password_hash="unused", role=role)
         db.add(user)
         db.commit()
-    token, _ = create_access_token(user.user_id)
+    token, _ = create_access_token(user)
     return {"Authorization": f"Bearer {token}"}, user.user_id
 
 

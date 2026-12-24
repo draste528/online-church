@@ -1,298 +1,342 @@
-"""Private half-hour appointments. PostgreSQL writers lock the slot before the appointment."""
+"""Booking a meeting with a priest: slots, requests and their status (SCRUM-24, contract SCRUM-37).
 
-from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
-from uuid import UUID
-from zoneinfo import ZoneInfo
+Flow: requested -> approved | rejected (before the meeting starts); approved -> completed (after it has ended).
+Times are stored in UTC; a "day" in the API is a Moscow day. Conflicts answer 409 with {"code", "message"}.
+"""
+import logging
+import uuid
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, ConfigDict, field_validator
-from sqlalchemy import delete, func, select, text
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, selectinload
 
+from ..core.security import require_role, utcnow
 from ..db import get_db
-from ..models import Appointment, AppointmentSlot, BookingKey, User, active_booking, open_slot
-from ..security import require_roles
+from ..models import Appointment, AppointmentSlot, User
+from .auth import field_error
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1", tags=["Appointments"])
-moscow = ZoneInfo("Europe/Moscow")
-priest = require_roles("priest")
-member = require_roles("parishioner")
-participant = require_roles("priest", "parishioner")
-Kind = Literal["confession", "pastoral_talk", "baptism_counseling"]
+router = APIRouter(prefix="/api/v1", tags=["Appointments"], responses=errors(401, 503))
+log = logging.getLogger(__name__)
 
+MOSCOW = timezone(timedelta(hours=3))
+SLOT_LENGTH = timedelta(minutes=30)
+BOOKING_DAYS = 60  # how far ahead a priest may open slots; the frontend limits its date picker to the same
 
-def utc(value: datetime) -> datetime:
-    # SQLite drops offsets. All writes are UTC.
-    return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
-
-
-class Opening(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    scheduled_at: AwareDatetime
-
-    @field_validator("scheduled_at", mode="before")
-    @classmethod
-    def timestamp(cls, value):
-        if not isinstance(value, str) or "T" not in value:
-            raise ValueError("Expected RFC3339 timestamp")
-        return value
-
-    @field_validator("scheduled_at")
-    @classmethod
-    def normalize(cls, value):
-        return utc(value)
+AppointmentType = Literal["confession", "pastoral_talk", "baptism_counseling"]
+AppointmentStatus = Literal["requested", "approved", "rejected", "completed"]
 
 
-class Booking(Opening):
-    priest_id: UUID
-    appointment_type: Kind
+def _to_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(timezone.utc)
+    except OverflowError:  # year 1 or 9999 with an offset
+        raise ValueError("Недопустимая дата.") from None
 
 
-class Change(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    status: Literal["approved", "rejected", "completed"]
+UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]  # an offset is required, a naive time is 422
 
 
-class Person(BaseModel):
+class PersonOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    user_id: UUID
+
+    user_id: uuid.UUID
     first_name: str | None
     last_name: str | None
 
 
-class Slot(BaseModel):
-    slot_id: UUID
+class SlotIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # an unknown field is a client bug: 422, not silence
+    scheduled_at: UtcDatetime
+
+
+class SlotOut(BaseModel):
+    slot_id: uuid.UUID
     scheduled_at: datetime
     is_free: bool
 
 
-class Created(BaseModel):
-    appointment_id: UUID
+class AppointmentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # an unknown field is a client bug: 422, not silence
+    priest_id: uuid.UUID
+    scheduled_at: UtcDatetime
+    appointment_type: AppointmentType
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class AppointmentCreated(BaseModel):
+    appointment_id: uuid.UUID
     status: Literal["requested"] = "requested"
 
 
-class Details(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    appointment_id: UUID
+class AppointmentOut(BaseModel):
+    appointment_id: uuid.UUID
     scheduled_at: datetime
     created_at: datetime
-    appointment_type: Kind
-    status: Literal["requested", "approved", "rejected", "completed"]
-    priest: Person
-    parishioner: Person
-    normalize = field_validator("scheduled_at", "created_at")(utc)
+    appointment_type: AppointmentType
+    status: AppointmentStatus
+    notes: str | None
+    priest: PersonOut
+    parishioner: PersonOut
 
 
-class Page(BaseModel):
-    items: list[Details]
+class AppointmentPage(BaseModel):
+    items: list[AppointmentOut]
     total: int
     limit: int
     offset: int
 
 
-def conflict(code):
-    raise HTTPException(409, {"code": code, "message": code})
+class AppointmentStatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # an unknown field is a client bug: 422, not silence
+    status: Literal["approved", "rejected", "completed"]
 
 
-def missing():
-    raise HTTPException(404, {"code": "NOT_FOUND", "message": "Not found"})
+def _conflict(code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": code, "message": message})
 
 
-def validate_window(day: date, start: datetime | None = None):
-    now = datetime.now(UTC)
-    today = now.astimezone(moscow).date()
-    if not today <= day <= today + timedelta(days=60) or (
-        start and (start <= now or start.minute % 30 or start.second or start.microsecond)
-    ):
-        loc = ["body", "scheduled_at"] if start else ["query", "date"]
-        raise HTTPException(422, [{"loc": loc, "msg": "Invalid booking time", "type": "value_error"}])
+def _not_found(message: str) -> HTTPException:
+    return HTTPException(status_code=404, detail=message)
 
 
-def check_priest(db, uid):
-    user = db.get(User, uid)
-    if not user or user.is_deleted or user.role != "priest":
-        missing()
-
-
-def active(uid, start):
-    return select(Appointment).where(Appointment.priest_id == uid, Appointment.scheduled_at == start, active_booking)
-
-
-def event(db, row):
-    db.flush()
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(
-            text("SELECT appointment_events.record(:id,:status)"), {"id": row.appointment_id, "status": row.status}
-        )
-
-
-@router.get("/priests")
-def priests(user: User = Depends(member), db: Session = Depends(get_db)) -> list[Person]:
-    return list(
-        db.scalars(
-            select(User)
-            .where(User.role == "priest", User.is_deleted.is_(False))
-            .order_by(User.last_name.nulls_last(), User.first_name.nulls_last(), User.user_id)
-        )
+def _appointment_out(item: Appointment) -> AppointmentOut:
+    return AppointmentOut(
+        appointment_id=item.appointment_id,
+        scheduled_at=item.scheduled_at,
+        created_at=item.created_at,
+        appointment_type=item.appointment_type,
+        status=item.status,
+        notes=item.notes,
+        priest=PersonOut.model_validate(item.priest),
+        parishioner=PersonOut.model_validate(item.parishioner),
     )
 
 
-@router.get("/appointments/slots")
-def slots(
-    priest_id: UUID, day: date = Query(alias="date"), user: User = Depends(participant), db: Session = Depends(get_db)
-) -> list[Slot]:
-    if user.role == "priest" and user.user_id != priest_id:
-        missing()
-    check_priest(db, priest_id)
-    validate_window(day)
-    start = datetime.combine(day, time.min, moscow).astimezone(UTC)
-    busy = active(priest_id, AppointmentSlot.scheduled_at).exists()
+def _slot_taken():
+    """SQL condition on AppointmentSlot: a request that is not rejected holds the slot."""
+    return exists().where(
+        Appointment.priest_id == AppointmentSlot.priest_id,
+        Appointment.scheduled_at == AppointmentSlot.scheduled_at,
+        Appointment.status != "rejected",
+    )
+
+
+def _record_event(db: Session, appointment_id: uuid.UUID, event: AppointmentStatus) -> None:
+    """Journal for the weekly report, in the caller's transaction (docs/appointment-analytics.md).
+    It lives in PostgreSQL only (analytics/sql/06_appointment_metrics.sql); SQLite is for local runs and tests."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT appointment_events.record(:id, :event)"), {"id": appointment_id, "event": event})
+
+
+@router.get("/priests", response_model=list[PersonOut])
+def list_priests(db: Session = Depends(get_db), _: User = Depends(require_role("parishioner"))):
+    """Priests a parishioner can book; priests and admins have no use for the list."""
+    return db.scalars(
+        select(User)
+        .where(User.role == "priest", User.is_deleted.is_(False))
+        .order_by(User.last_name, User.first_name, User.user_id)
+    ).all()
+
+
+@router.get("/appointments/slots", response_model=list[SlotOut])
+def list_slots(
+    priest_id: uuid.UUID,
+    day: Annotated[date, Query(alias="date", description="Moscow day, YYYY-MM-DD")],
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("parishioner", "priest")),
+):
+    """Slots of a priest on a Moscow day. The priest sees all of their own slots, everyone else only those
+    that can still be booked."""
+    if not date(2000, 1, 1) <= day <= date(2100, 1, 1):
+        raise HTTPException(
+            status_code=422, detail=[{"loc": ["query", "date"], "msg": "Недопустимая дата.", "type": "value_error"}]
+        )
+    start = datetime.combine(day, time(), MOSCOW).astimezone(timezone.utc)
+    taken = _slot_taken()
     query = (
-        select(AppointmentSlot, busy)
+        select(AppointmentSlot, taken)
+        .join(User, User.user_id == AppointmentSlot.priest_id)
         .where(
-            open_slot,
             AppointmentSlot.priest_id == priest_id,
             AppointmentSlot.scheduled_at >= start,
             AppointmentSlot.scheduled_at < start + timedelta(days=1),
-            AppointmentSlot.scheduled_at > datetime.now(UTC),
+            User.role == "priest",
+            User.is_deleted.is_(False),
         )
         .order_by(AppointmentSlot.scheduled_at)
     )
+    if user.user_id != priest_id:
+        query = query.where(~taken, AppointmentSlot.scheduled_at > utcnow())
     return [
-        Slot(slot_id=s.slot_id, scheduled_at=utc(s.scheduled_at), is_free=not taken)
-        for s, taken in db.execute(query)
-        if not taken or user.role == "priest"
+        SlotOut(slot_id=slot.slot_id, scheduled_at=slot.scheduled_at, is_free=not is_taken)
+        for slot, is_taken in db.execute(query)
     ]
 
 
-@router.post("/appointments/slots", status_code=201)
-def create_slot(body: Opening, user: User = Depends(priest), db: Session = Depends(get_db)) -> Slot:
-    start = body.scheduled_at
-    validate_window(start.astimezone(moscow).date(), start)
-    row = AppointmentSlot(priest_id=user.user_id, scheduled_at=start)
-    db.add(row)
+@router.post("/appointments/slots", response_model=SlotOut, status_code=201, responses=errors(403, 409))
+def open_slot(payload: SlotIn, db: Session = Depends(get_db), priest: User = Depends(require_role("priest"))):
+    """Priest only. Open a half-hour slot (hh:00 or hh:30) in the future, at most BOOKING_DAYS days ahead."""
+    now = utcnow()
+    last_day = now.astimezone(MOSCOW).date() + timedelta(days=BOOKING_DAYS)
+    starts_at = payload.scheduled_at
+    if not now < starts_at < datetime.combine(last_day + timedelta(days=1), time(), MOSCOW):
+        raise field_error("scheduled_at", f"Выберите будущее время не дальше {BOOKING_DAYS} дней.")
+    if starts_at.minute % 30 or starts_at.second or starts_at.microsecond:
+        raise field_error("scheduled_at", "Слот начинается в начале часа или в половине.")
+
+    slot = AppointmentSlot(priest_id=priest.user_id, scheduled_at=starts_at)
+    db.add(slot)
     try:
         db.commit()
-    except IntegrityError as exc:
-        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "uq_open_slot" or (
-            "UNIQUE constraint failed: appointment_slots.priest_id, appointment_slots.scheduled_at" in str(exc.orig)
-        ):
-            conflict("SLOT_ALREADY_EXISTS")
-        raise
-    return Slot(slot_id=row.slot_id, scheduled_at=utc(row.scheduled_at), is_free=True)
+    except IntegrityError:
+        db.rollback()
+        raise _conflict("SLOT_ALREADY_EXISTS", "Такой слот уже открыт.") from None
+    log.info("Appointment slot opened: id=%s priest=%s", slot.slot_id, slot.priest_id)
+    return SlotOut(slot_id=slot.slot_id, scheduled_at=starts_at, is_free=True)
 
 
-@router.delete("/appointments/slots/{slot_id}", status_code=204)
-def close_slot(slot_id: UUID, user: User = Depends(priest), db: Session = Depends(get_db)):
-    row = db.scalar(
+@router.delete("/appointments/slots/{slot_id}", status_code=204, responses=errors(403, 404, 409))
+def close_slot(slot_id: uuid.UUID, db: Session = Depends(get_db), priest: User = Depends(require_role("priest"))):
+    """Priest only. Close one's own free slot; somebody else's slot is 404."""
+    slot = db.scalar(
         select(AppointmentSlot)
-        .where(AppointmentSlot.slot_id == slot_id, AppointmentSlot.priest_id == user.user_id)
+        .where(AppointmentSlot.slot_id == slot_id, AppointmentSlot.priest_id == priest.user_id)
         .with_for_update()
     )
-    if not row:
-        missing()
-    if row.closed:
-        return
-    if utc(row.scheduled_at) <= datetime.now(UTC) or db.scalar(active(user.user_id, row.scheduled_at)):
-        conflict("SLOT_NOT_CLOSABLE")
-    row.closed = True
+    if slot is None:
+        raise _not_found("Слот не найден.")
+    if db.scalar(select(_slot_taken()).select_from(AppointmentSlot).where(AppointmentSlot.slot_id == slot_id)):
+        raise _conflict("SLOT_NOT_CLOSABLE", "На это время уже есть запись.")
+    db.delete(slot)
     db.commit()
+    log.info("Appointment slot closed: id=%s priest=%s", slot_id, priest.user_id)
 
 
-def lock_slot(db, uid, start):
-    return db.scalar(
-        select(AppointmentSlot)
-        .where(AppointmentSlot.priest_id == uid, AppointmentSlot.scheduled_at == start, open_slot)
-        .with_for_update()
-    )
-
-
-@router.post("/appointments", status_code=201)
-def book(
-    body: Booking, idempotency_key: UUID = Header(), user: User = Depends(member), db: Session = Depends(get_db)
-) -> Created:
-    uid = user.user_id
-    # Serialize retries even if the request body targets a different slot.
-    db.execute(select(User.user_id).where(User.user_id == uid).with_for_update())
-    db.execute(delete(BookingKey).where(BookingKey.parishioner_id == uid, BookingKey.expires_at <= datetime.now(UTC)))
-    prior = db.get(BookingKey, (uid, idempotency_key))
-    start = body.scheduled_at
-    if prior:
-        old = db.get(Appointment, prior.appointment_id)
-        if (old.priest_id, utc(old.scheduled_at), old.appointment_type) != (
-            body.priest_id,
-            start,
-            body.appointment_type,
-        ):
-            conflict("IDEMPOTENCY_KEY_REUSED")
-        return Created(appointment_id=old.appointment_id)
-    check_priest(db, body.priest_id)
-    slot = lock_slot(db, body.priest_id, start)
-    validate_window(start.astimezone(moscow).date(), start)
-    if not slot:
-        if db.scalar(
-            select(AppointmentSlot.slot_id).where(
-                AppointmentSlot.priest_id == body.priest_id, AppointmentSlot.scheduled_at == start
-            )
-        ):
-            conflict("SLOT_TAKEN")
-        missing()
-    if db.scalar(active(body.priest_id, start)):
-        conflict("SLOT_TAKEN")
-    row = Appointment(parishioner_id=uid, **body.model_dump())
-    db.add(row)
-    event(db, row)
-    db.add(
-        BookingKey(
-            parishioner_id=uid,
-            key=idempotency_key,
-            appointment_id=row.appointment_id,
-            expires_at=datetime.now(UTC) + timedelta(hours=24),
-        )
-    )
-    db.commit()
-    return Created(appointment_id=row.appointment_id)
-
-
-@router.get("/appointments")
-def appointments(
-    limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
-    user: User = Depends(participant),
+@router.post("/appointments", response_model=AppointmentCreated, status_code=201, responses=errors(403, 404, 409))
+def create_appointment(
+    payload: AppointmentIn,
+    idempotency_key: Annotated[uuid.UUID, Header(description="A new UUID per booking; the same one on a retry")],
     db: Session = Depends(get_db),
-) -> Page:
-    owner = Appointment.priest_id if user.role == "priest" else Appointment.parishioner_id
-    query = select(Appointment).where(owner == user.user_id)
-    total = db.scalar(select(func.count()).select_from(query.subquery()))
-    rows = db.scalars(
-        query.options(joinedload(Appointment.priest), joinedload(Appointment.parishioner))
-        .order_by(Appointment.scheduled_at.desc(), Appointment.appointment_id.desc())
+    user: User = Depends(require_role("parishioner")),
+):
+    """Parishioner with a verified email only. Book an open slot. Repeating the request with the same
+    Idempotency-Key returns the first result and books nothing; the same key with another body is 409."""
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=403, detail={"code": "EMAIL_NOT_VERIFIED", "message": "Сначала подтвердите email."}
+        )
+    # The row lock serialises bookings of one slot. A repeat sent in parallel waits here for the first request,
+    # so the key is looked up only after the lock.
+    slot = db.scalar(
+        select(AppointmentSlot)
+        .join(User, User.user_id == AppointmentSlot.priest_id)
+        .where(
+            AppointmentSlot.priest_id == payload.priest_id,
+            AppointmentSlot.scheduled_at == payload.scheduled_at,
+            User.role == "priest",
+            User.is_deleted.is_(False),
+        )
+        .with_for_update(of=AppointmentSlot)
+    )
+    by_key = select(Appointment).where(
+        Appointment.parishioner_id == user.user_id, Appointment.idempotency_key == idempotency_key
+    )
+    first = db.scalar(by_key)
+    if first is not None:
+        same = (
+            first.priest_id == payload.priest_id
+            and first.scheduled_at == payload.scheduled_at
+            and first.appointment_type == payload.appointment_type
+            and first.notes == payload.notes
+        )
+        if not same:
+            raise _conflict("IDEMPOTENCY_KEY_REUSED", "Этот ключ повтора уже использован для другой записи.")
+        return AppointmentCreated(appointment_id=first.appointment_id)
+    if slot is None:
+        raise _not_found("Слот или священник не найден.")
+    if slot.scheduled_at <= utcnow():
+        raise field_error("scheduled_at", "Это время уже прошло.")
+    if db.scalar(select(_slot_taken()).select_from(AppointmentSlot).where(AppointmentSlot.slot_id == slot.slot_id)):
+        raise _conflict("SLOT_TAKEN", "Это время уже занято.")
+
+    appointment = Appointment(
+        parishioner_id=user.user_id,
+        priest_id=slot.priest_id,
+        scheduled_at=slot.scheduled_at,
+        appointment_type=payload.appointment_type,
+        notes=payload.notes,
+        idempotency_key=idempotency_key,
+    )
+    db.add(appointment)
+    try:
+        db.flush()
+    except IntegrityError:  # the same key was used for another slot at the same moment
+        db.rollback()
+        if db.scalar(by_key):
+            raise _conflict("IDEMPOTENCY_KEY_REUSED", "Этот ключ повтора уже использован для другой записи.") from None
+        raise _conflict("SLOT_TAKEN", "Это время уже занято.") from None
+    _record_event(db, appointment.appointment_id, "requested")
+    db.commit()
+    log.info(
+        "Appointment requested: id=%s priest=%s user=%s", appointment.appointment_id, slot.priest_id, user.user_id
+    )
+    return AppointmentCreated(appointment_id=appointment.appointment_id)
+
+
+@router.get("/appointments", response_model=AppointmentPage, responses=errors(403))
+def list_appointments(
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("parishioner", "priest")),
+):
+    """A parishioner's own requests or the requests assigned to the priest, newest first."""
+    mine = (Appointment.priest_id if user.role == "priest" else Appointment.parishioner_id) == user.user_id
+    items = db.scalars(
+        select(Appointment)
+        .where(mine)
+        .options(selectinload(Appointment.priest), selectinload(Appointment.parishioner))
+        .order_by(Appointment.created_at.desc(), Appointment.appointment_id)
         .limit(limit)
         .offset(offset)
+    ).all()
+    total = db.scalar(select(func.count()).select_from(Appointment).where(mine))
+    return AppointmentPage(items=[_appointment_out(item) for item in items], total=total, limit=limit, offset=offset)
+
+
+@router.patch("/appointments/{appointment_id}", response_model=AppointmentOut, responses=errors(403, 404, 409))
+def change_appointment_status(
+    appointment_id: uuid.UUID,
+    change: AppointmentStatusIn,
+    db: Session = Depends(get_db),
+    priest: User = Depends(require_role("priest")),
+):
+    """Priest only. Approve or reject a request before the meeting starts, complete an approved one after it has
+    ended. Somebody else's request is 404. Rejecting frees the slot."""
+    item = db.scalar(
+        select(Appointment)
+        .where(Appointment.appointment_id == appointment_id, Appointment.priest_id == priest.user_id)
+        .with_for_update()
     )
-    return Page(items=list(rows), total=total, limit=limit, offset=offset)
-
-
-@router.patch("/appointments/{appointment_id}")
-def change(appointment_id: UUID, body: Change, user: User = Depends(priest), db: Session = Depends(get_db)) -> Details:
-    owned = (Appointment.appointment_id == appointment_id, Appointment.priest_id == user.user_id)
-    start = db.scalar(select(Appointment.scheduled_at).where(*owned))
-    if not start:
-        missing()
-    lock_slot(db, user.user_id, start)
-    row = db.scalar(select(Appointment).where(*owned).with_for_update())
-    if not row:
-        missing()
-    if row.status != body.status:
-        now = datetime.now(UTC)
-        allowed = (row.status == "requested" and body.status in ("approved", "rejected") and now < utc(start)) or (
-            row.status == "approved" and body.status == "completed" and now >= utc(start) + timedelta(minutes=30)
-        )
-        if not allowed:
-            conflict("INVALID_TRANSITION")
-        row.status = body.status
-        event(db, row)
-        db.commit()
-    return Details.model_validate(row)
+    if item is None:
+        raise _not_found("Запись не найдена.")
+    now, starts_at = utcnow(), item.scheduled_at
+    if change.status == "completed":
+        allowed = item.status == "approved" and now >= starts_at + SLOT_LENGTH
+    else:
+        allowed = item.status == "requested" and now < starts_at
+    if not allowed:
+        log.info("Appointment change rejected: id=%s %s -> %s", appointment_id, item.status, change.status)
+        raise _conflict("INVALID_TRANSITION", "Статус записи нельзя изменить таким образом.")
+    previous, item.status = item.status, change.status
+    _record_event(db, appointment_id, change.status)
+    db.commit()
+    log.info(
+        "Appointment changed: id=%s %s -> %s by priest=%s", appointment_id, previous, change.status, priest.user_id
+    )
+    return _appointment_out(item)

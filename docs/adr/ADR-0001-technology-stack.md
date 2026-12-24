@@ -2,13 +2,13 @@
 
 - **Статус:** принято, описание существующего решения
 - **Дата первоначального решения:** начало разработки проекта, точная дата нуждается в сверке с историей команды
-- **Дата актуализации записи:** 12.12.2026
+- **Дата актуализации записи:** 24.12.2026
 - **Контекст:** проект учебного веб-сервиса должен поддерживать пользовательский интерфейс, REST API, авторизацию, аналитические отчёты и базу данных.
 
 ## Принятое решение
 - **Backend:** Python 3.12 (см. `backend/Dockerfile` и CI); FastAPI (`fastapi>=0.110.0`), Uvicorn (`uvicorn>=0.28.0`), SQLAlchemy 2 (`sqlalchemy>=2.0.28`), Pydantic 2 (`pydantic>=2.6.4`). Нижние границы указаны в `backend/requirements.txt`, версии пакетов не закреплены точно.
-- **Frontend:** TypeScript 5 (`^5.2.2`), React 18 (`^18.2.0`), Vite 5 (`^5.1.6`), React Router 6 (`^6.22.3`); см. `frontend/package.json` и `frontend/package-lock.json`. Node.js 20 указан в Dockerfile и CI.
-- **БД:** PostgreSQL 16 (`postgres:16-alpine` в `docker-compose.yml`); SQLite для локальной разработки без PostgreSQL. SQLAlchemy создаёт недостающие таблицы при старте; SQL-скрипты лежат в `docs/church_db_init.sql` и `analytics/sql/`.
+- **Frontend:** TypeScript 5 (`^5.2.2`), React 18 (`^18.2.0`), Vite 6 (`^6.4.6`), React Router 7 (`^7.18.8`; обновлены с 5 и 6 из-за уязвимостей, см. OWASP SEC-07); см. `frontend/package.json` и `frontend/package-lock.json`. Node.js 20 указан в Dockerfile и CI.
+- **БД:** PostgreSQL 16 (`postgres:16-alpine` в `deploy/docker-compose.yml`); SQLite для локальной разработки без PostgreSQL. SQLAlchemy создаёт недостающие таблицы при старте; SQL-скрипты лежат в `docs/church_db_init.sql` и `analytics/sql/`.
 - **Аналитика:** отдельный сервис Python/FastAPI и SQL с заготовками DAG, см. `analytics/`.
 - **Среда и CI:** Docker Compose, GitHub Actions, Ruff, pytest, TypeScript/Vite build.
 

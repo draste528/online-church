@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -37,14 +38,18 @@ async def lifespan(_: FastAPI):
     log.info("Shutting down %s", SERVICE_NAME)
 
 
+PUBLIC_DOCS = os.getenv("ENVIRONMENT", "development").strip().lower() != "production"  # SEC-09
 app = FastAPI(
     title="Online Church Analytics Service",
     version=APP_VERSION,
     description="DWH serving layer providing financial and parishioner activity metrics.",
     lifespan=lifespan,
+    docs_url="/docs" if PUBLIC_DOCS else None,
+    redoc_url="/redoc" if PUBLIC_DOCS else None,
+    openapi_url="/openapi.json" if PUBLIC_DOCS else None,
 )
 
-_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()] or ["*"]
+_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()] or ["http://localhost:3000"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,

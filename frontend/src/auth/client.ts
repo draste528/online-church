@@ -51,7 +51,8 @@ export function refreshAuth(): Promise<TokenReply> {
   }
   return refreshPromise;
 }
-export async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+/** Another service that accepts the same access token (analytics) is called with its own `baseUrl`. */
+export async function authenticatedFetch(path: string, init: RequestInit = {}, baseUrl: string = API_URL): Promise<Response> {
   if (!path.startsWith('/api/v1/') || path.includes('\\')) throw new Error('Expected an internal API path');
   const owner = bridge;
   const version = generation;
@@ -61,7 +62,7 @@ export async function authenticatedFetch(path: string, init: RequestInit = {}): 
     const current = owner?.token();
     if (current) headers.set('Authorization', `Bearer ${current}`);
     if (path.startsWith('/api/v1/auth/')) return authRequest(path.slice('/api/v1/auth'.length), { ...init, headers });
-    return fetch(`${API_URL}${path}`, { ...init, headers });
+    return fetch(`${baseUrl}${path}`, { ...init, headers });
   };
   let response = await request();
   if (version !== generation || owner !== bridge) throw new AuthError(401);

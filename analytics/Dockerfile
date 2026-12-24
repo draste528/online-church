@@ -13,8 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY analytics/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt \
-    && pip install --no-cache-dir fastapi uvicorn sqlalchemy psycopg2-binary pydantic-settings
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY analytics /app/analytics
 

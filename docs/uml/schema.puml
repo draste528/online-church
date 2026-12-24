@@ -1,28 +1,37 @@
 @startuml
-title CyberChurch — упрощённая логическая ER-схема
+title CyberChurch — упрощённая логическая ER-схема (полная DDL: docs/church_db_init.sql)
 hide circle
 skinparam linetype ortho
 entity "users" as users {
   * user_id : UUID <<PK>>
   --
-  email : text
-  username : text
-  role : text
+  email : text <<unique>>
+  username : text <<unique>>
+  password_hash : text
+  role : parishioner | priest | admin
+  email_verified_at : timestamptz
+  locked_until : timestamptz
 }
 entity "refresh_tokens" as tokens {
   * token_id : UUID <<PK>>
   --
   user_id : UUID <<FK>>
+  token_hash : text <<unique>>
+  family_id : UUID
+  expires_at : timestamptz
 }
 entity "items" as items {
   * item_id : UUID <<PK>>
   --
   title : text
+  category : text
   price : numeric
+  stock_quantity : int
 }
 entity "shop_orders" as orders {
   * order_id : UUID <<PK>>
   --
+  user_id : UUID <<FK, гость — NULL>>
   status : text
   total : numeric
 }
@@ -31,15 +40,47 @@ entity "shop_order_lines" as lines {
   --
   order_id : UUID <<FK>>
   item_id : UUID <<FK>>
+  quantity : int
+}
+entity "shop_order_events" as events {
+  * event_id : UUID <<PK>>
+  --
+  order_id : UUID <<FK>>
+  status : text
+  created_at : timestamptz
 }
 entity "donations" as donations {
   * donation_id : UUID <<PK>>
   --
-  user_id : UUID
+  user_id : UUID <<FK, гость — NULL>>
   amount : numeric
+  target_fund : text
+  payment_status : text
+}
+entity "appointment_slots" as slots {
+  * slot_id : UUID <<PK>>
+  --
+  priest_id : UUID <<FK>>
+  scheduled_at : timestamptz
+  <<unique (priest_id, scheduled_at)>>
+}
+entity "appointments" as appointments {
+  * appointment_id : UUID <<PK>>
+  --
+  parishioner_id : UUID <<FK>>
+  priest_id : UUID <<FK>>
+  scheduled_at : timestamptz
+  appointment_type : text
+  status : requested | approved | rejected | completed
+  idempotency_key : UUID
 }
 users ||--o{ tokens
+users |o--o{ orders
 users |o--o{ donations
 orders ||--o{ lines
+orders ||--o{ events
 items ||--o{ lines
+users ||--o{ slots : священник
+users ||--o{ appointments : прихожанин
+users ||--o{ appointments : священник
 @enduml

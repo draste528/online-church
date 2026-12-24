@@ -31,7 +31,7 @@ export function formatAppointmentDate(iso: string, locale: string): string {
 }
 
 export type AppointmentErrorKey =
-  | 'network' | 'unauthorized' | 'forbidden' | 'notFound' | 'conflict' | 'slotTaken'
+  | 'network' | 'unauthorized' | 'forbidden' | 'emailNotVerified' | 'notFound' | 'conflict' | 'slotTaken'
   | 'slotExists' | 'slotNotClosable' | 'invalidTransition' | 'validation' | 'unavailable' | 'generic';
 
 export function appointmentErrorKey(error: unknown): AppointmentErrorKey {
@@ -39,7 +39,7 @@ export function appointmentErrorKey(error: unknown): AppointmentErrorKey {
   const value = error as AppointmentApiError;
   if (value.status === 'network') return 'network';
   if (value.status === 401) return 'unauthorized';
-  if (value.status === 403) return 'forbidden';
+  if (value.status === 403) return value.code === 'EMAIL_NOT_VERIFIED' ? 'emailNotVerified' : 'forbidden';
   if (value.status === 404) return 'notFound';
   if (value.status === 422) return 'validation';
   if (typeof value.status === "number" && value.status >= 500) return 'unavailable';

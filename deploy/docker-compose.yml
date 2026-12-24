@@ -5,7 +5,7 @@ services:
     container_name: church_postgres
     environment:
       POSTGRES_USER: church_admin
-      POSTGRES_PASSWORD: church_secret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, see .env.example}
       POSTGRES_DB: church_dwh
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
@@ -16,7 +16,6 @@ services:
       - ../analytics/sql/03_seed_demo_donations.sql:/docker-entrypoint-initdb.d/03_seed_demo_donations.sql:ro
       - ../analytics/sql/04_user_sessions_schema.sql:/docker-entrypoint-initdb.d/04_user_sessions_schema.sql:ro
       - ../analytics/sql/06_appointment_metrics.sql:/docker-entrypoint-initdb.d/06_appointment_metrics.sql:ro
-      - ../analytics/sql/07_booking.sql:/docker-entrypoint-initdb.d/07_booking.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U church_admin -d church_dwh"]
       interval: 5s
@@ -32,7 +31,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - DATABASE_URL=postgresql://church_admin:church_secret@postgres_dwh:5432/church_dwh
+      - DATABASE_URL=postgresql://church_admin:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, see .env.example}@postgres_dwh:5432/church_dwh
       - CHAT_PROVIDER=${CHAT_PROVIDER:-openrouter}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-deepseek/deepseek-chat}
@@ -49,14 +48,30 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       # Exact frontend addresses: login uses a cookie, and "*" cannot carry credentials (the backend refuses it).
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       # No default on purpose: without a secret anyone could forge login tokens. Set it in .env.
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is not set, see .env.example}
-      - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-60}
-      - REFRESH_EXPIRE_DAYS=${REFRESH_EXPIRE_DAYS:-30}
-      - COOKIE_SECURE=${COOKIE_SECURE:-true}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - ACCESS_TOKEN_MINUTES=${ACCESS_TOKEN_MINUTES:-15}
+      - REFRESH_TOKEN_DAYS=${REFRESH_TOKEN_DAYS:-7}
+      - LOGIN_MAX_ATTEMPTS=${LOGIN_MAX_ATTEMPTS:-5}
+      - LOGIN_LOCK_MINUTES=${LOGIN_LOCK_MINUTES:-15}
+      - AUTH_RATE_LIMIT_PER_MINUTE=${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      - PASSWORD_MIN_LENGTH=${PASSWORD_MIN_LENGTH:-10}
+      # Empty = false in development, true in production.
+      - COOKIE_SECURE=${COOKIE_SECURE:-}
+      # Verification letters go to Mailpit (inbox: http://localhost:8025) unless SMTP_HOST names a real server.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     depends_on:
       postgres_dwh:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   analytics_api:
     build:
@@ -70,10 +85,15 @@ services:
       - POSTGRES_HOST=postgres_dwh
       - POSTGRES_PORT=5432
       - POSTGRES_USER=church_admin
-      - POSTGRES_PASSWORD=church_secret
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, see .env.example}
       - POSTGRES_DB=church_dwh
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      # The same secret as the backend: the admin reports check the access tokens it issues.
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is not set, see .env.example}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - SESSIONS_RATE_LIMIT_PER_MINUTE=${SESSIONS_RATE_LIMIT_PER_MINUTE:-30}
     depends_on:
       postgres_dwh:
         condition: service_healthy
@@ -82,17 +102,26 @@ services:
     build:
       context: ..
       dockerfile: frontend/Dockerfile
+      args:
+        # Built into the site and read by the browser: host-reachable addresses, not docker service names.
+        # A change needs a rebuild (docker compose up --build).
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:8080}
+        - VITE_ANALYTICS_URL=${VITE_ANALYTICS_URL:-http://localhost:8000}
     container_name: church_frontend
     restart: unless-stopped
     ports:
       - "3000:3000"
-    environment:
-      # Read by the browser, so these must be host-reachable addresses (not docker service names).
-      - VITE_API_URL=${VITE_API_URL:-http://localhost:8080}
-      - VITE_ANALYTICS_URL=${VITE_ANALYTICS_URL:-http://localhost:8000}
     depends_on:
       - backend_api
       - analytics_api
+
+  # Test mail server for development: accepts letters to any address, sends nothing out, keeps them in memory.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: church_mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
 
 volumes:
   postgres_church_data:
