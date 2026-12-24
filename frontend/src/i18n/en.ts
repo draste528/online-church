@@ -40,6 +40,8 @@ export const en: Messages = {
     "username_rule": "3–30 characters: Latin letters, digits, _ . -",
     "password_rule": "At least 10 characters and no more than 72 UTF-8 bytes; must include a letter and a number",
     "identity_rule": "Password must differ from your email and username",
+    "email_rule": "Enter an email such as name@example.com",
+    "fix_fields": "Fix the fields marked in red",
     "weak": "Weak",
     "medium": "Medium",
     "strong": "Strong",
