@@ -1,6 +1,6 @@
 # Online Church
 
-Учебный веб-сервис онлайн-церкви: церковная лавка с заказами, прощение грехов, молитвы и Библия, пожертвования (в долларах США, демо-оплата картой, статистика), ИИ-консультант. Интерфейс на русском, английском и белорусском языках.
+Учебный веб-сервис онлайн-церкви: регистрация с подтверждением email и вход (JWT), церковная лавка с поиском, фильтрами и отслеживанием заказов, запись к священнику, групповой чат и ИИ-консультант, прощение грехов, молитвы и Библия, пожертвования (в долларах США, демо-оплата картой) и дашборд аналитики для администратора. Интерфейс на русском, английском и белорусском языках.
 
 ## Стек технологий
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Pydantic v2 (порт 8080)
@@ -20,23 +20,57 @@
 - `/frontend` — Клиентская часть приложения
 - `/docs` — Документация, Swagger-схемы, Postman-коллекции
 
+## Демо
+Сценарий показа всех функций. Адреса: сайт http://localhost:3000, Swagger http://localhost:8080/docs, почтовый ящик Mailpit http://localhost:8025.
+
+**Подготовка.** Один раз создайте `.env` (см. «Запуск»), затем:
+```bash
+docker compose down -v            # только если нужна чистая база: удаляет всех пользователей и заказы
+docker compose up -d --build
+docker compose ps                 # 5 контейнеров запущены, postgres_dwh (healthy)
+```
+Демо-аккаунты создаются сами (только вне production), email у них подтверждён, пароль у всех `Demo-Church-2026`:
+`admin@example.com` — администратор, `ioann@example.com` — священник Иоанн Петров (слоты на неделю вперёд), `anna@example.com` — прихожанка Анна Иванова (одна заявка к священнику).
+
+| # | Что показать | Где и что сделать | Что видно |
+|---|---|---|---|
+| 1 | Регистрация | `/register`: имя пользователя латиницей (`toma`), email `toma@example.com`, пароль от 10 символов с буквой и цифрой | неверное поле краснеет, кнопка зеленеет, когда всё верно; после регистрации — кабинет с пометкой «Подтвердите email» и кнопкой «Отправить письмо ещё раз» |
+| 2 | Без подтверждения email нельзя записаться | `/appointments` → священник Иоанн Петров → завтрашний день → время → «Отправить заявку» | «Сначала подтвердите email…» (`403 EMAIL_NOT_VERIFIED`) |
+| 3 | Подтверждение email | http://localhost:8025 → письмо «Подтвердите email» → ссылка | «Email подтверждён»; запись из п. 2 теперь проходит |
+| 4 | Кабинет священника | выйти, войти как `ioann@example.com` → «Записи прихожан» (`/cabinet/appointments`) | заявки Анны и Томы: одну «Подтвердить», другую «Отклонить»; там же священник открывает и закрывает слоты |
+| 5 | JWT и сессия | F12 → Network, фильтр `auth`, затем войти | `login`: в Response `access_token` (на jwt.io видны `sub`, `role`, `exp`, `aud`), в Cookies `refresh_token` с HttpOnly; при обновлении страницы — `refresh` |
+| 6 | Права доступа | `/analytics` под Анной и под `admin@example.com` | у Анны доступа нет, у администратора — дашборд |
+| 7 | Админ в Swagger | `/docs`: `POST /api/v1/auth/login` под администратором → скопировать `access_token` → *Authorize* → `PATCH /api/v1/users/{user_id}/role`, тело `{"role": "priest"}` | `200`; под Анной тот же запрос — `403`, без токена — `401`. Id пользователя: `docker compose exec postgres_dwh psql -U church_admin -d church_dwh -c "SELECT user_id, email, role FROM users;"` |
+| 8 | Поиск и фильтры | `/shop`: строка поиска, категории, сортировка. Swagger: `GET /api/v1/search`, `q=свеча` | `total: 2`; с `min_price=2` — `1`; `min_price` больше `max_price` — `422` с объяснением |
+| 9 | Заказ и его статус | `/shop` → «В корзину» → «Оформить заказ» → `/orders/<номер>`; администратор в Swagger: `PATCH /api/v1/orders/{order_id}/status`, `{"status": "assembling"}` | покупатель видит новый статус; `completed` сразу после `accepted` — `409` (порядок `accepted → assembling → ready → completed`) |
+| 10 | Групповой чат | обычное окно — Анна, приватное окно — Тома, в обоих `/group-chat` | сообщения появляются у второго участника сразу; без входа страница не открывается; F12 → Network → WS: первым кадром уходит токен |
+| 11 | ИИ-консультант | `/chat` | без `OPENROUTER_API_KEY` в `.env` отвечает демо-режим |
+| 12 | Swagger | `/docs` → любой эндпоинт → *Try it out* → *Execute* | ответ под кнопкой в блоке *Server response*; у каждого эндпоинта описаны коды ошибок |
+| 13 | Логи | `docker compose logs -f backend_api` | одна строка на запрос с `[request-id]` (тот же id в заголовке ответа `X-Request-ID`); паролей, токенов и email в логе нет |
+| 14 | Тесты и стиль кода | см. «Проверки (как в CI)» | `ruff`: `All checks passed!`; `pytest`: все тесты зелёные (PostgreSQL-тесты пропускаются без `APPOINTMENTS_TEST_DATABASE_URL`) |
+
+Повторить регистрацию Томы: удалить её (`docker compose exec postgres_dwh psql -U church_admin -d church_dwh -c "DELETE FROM users WHERE email = 'toma@example.com';"`) или взять другой адрес. Письма Mailpit хранит в памяти: после перезапуска ящик пуст, письмо можно отправить снова кнопкой в кабинете.
+
 ## API и ручная проверка
 Полное описание запросов и ответов: [docs/API.md](docs/API.md). Интерактивная документация (Swagger UI) есть у каждого сервиса: http://localhost:8080/docs (backend) и http://localhost:8000/docs (analytics).
 
-| Группа | Эндпоинты | Статус |
+| Группа | Эндпоинты | Доступ |
 |---|---|---|
-| Система | `GET /health` (backend и analytics) | реализовано |
-| Лавка | `GET /api/v1/items`, `/items/categories`, `/items/{item_id}`, `POST /api/v1/orders` | реализовано |
-| Пожертвования (демо-оплата) | `POST /api/v1/donations` | реализовано |
-| ИИ-консультант | `POST /api/v1/chats/messages` | реализовано |
-| Аналитика | `GET /api/v1/analytics/summary`, `/funds-distribution`, `/donations/summary`, `GET` и `POST /api/v1/analytics/sessions` | реализовано |
-| Отслеживание заказов | `GET /api/v1/orders/{id}`, `PATCH /api/v1/orders/{id}/status` | в разработке (SCRUM-27) |
-| Авторизация, требы, запись к священнику, админ-запросы лавки | см. `docs/API.md` | запланировано, в коде нет |
+| Система | `GET /health` (backend и analytics) | все |
+| Авторизация | `POST /api/v1/auth/register`, `/verify-email`, `/resend-verification`, `/login`, `/refresh`, `/logout`, `/change-password`, `GET` и `PATCH /api/v1/auth/me` | все / вошедший пользователь |
+| Пользователи | `PATCH /api/v1/users/{user_id}/role` | администратор |
+| Лавка и поиск | `GET /api/v1/items`, `/items/categories`, `/items/{item_id}`, `GET /api/v1/search`, `POST /api/v1/orders` | все (заказ — и гостю) |
+| Отслеживание заказов | `GET /api/v1/orders/{order_id}`; `PATCH /api/v1/orders/{order_id}/status` | все; смена статуса — администратор или священник |
+| Запись к священнику | `GET /api/v1/priests`, `GET` и `POST /api/v1/appointments/slots`, `DELETE /api/v1/appointments/slots/{slot_id}`, `GET` и `POST /api/v1/appointments`, `PATCH /api/v1/appointments/{appointment_id}` | вошедший пользователь; слоты открывает священник; записаться — прихожанин с подтверждённым email |
+| Пожертвования (демо-оплата) | `POST /api/v1/donations` | все |
+| Чаты | `POST /api/v1/chats/messages` (ИИ-консультант), WebSocket `/ws/group` (групповой) | все; групповой — вошедший пользователь |
+| Аналитика (analytics, :8000) | `GET /api/v1/analytics/donations/summary`, `POST /api/v1/analytics/sessions`; `GET /summary`, `/funds-distribution`, `/orders/summary`, `/registrations/summary`, `/sessions/summary` | первые два — все; отчёты — администратор |
+| Аналитика записи (backend) | `GET /api/v1/analytics/appointments/summary` | администратор |
 
 ### Как проверить API вручную
 1. Запустите проект (`docker compose up --build`, см. «Запуск»).
 2. **Swagger UI:** откройте `/docs`, выберите эндпоинт, нажмите *Try it out* и *Execute*.
-3. **Postman:** *Import* → `docs/postman/online-church.postman_collection.json`. В коллекции переменные `baseUrl` (`http://localhost:8080`) и `analyticsUrl` (`http://localhost:8000`), у каждого запроса есть проверки кода и полей. Запускайте сверху вниз: первый запрос каталога сохраняет id товаров для заказов. Отчёты аналитики доступны только администратору: создайте его (`python -m backend.app.create_admin --email ... --username ...` в контейнере `backend_api`) и впишите `admin_email` и `admin_password` в текущие значения переменных коллекции, не сохраняя пароль в файл.
+3. **Postman:** *Import* → `docs/postman/online-church.postman_collection.json`. В коллекции переменные `baseUrl` (`http://localhost:8080`) и `analyticsUrl` (`http://localhost:8000`), у каждого запроса есть проверки кода и полей. Запускайте сверху вниз: первый запрос каталога сохраняет id товаров для заказов. Отчёты аналитики доступны только администратору: в разработке есть демо-администратор (см. «Демо»), на сервере его создают командой `python -m backend.app.create_admin --email ... --username ...` в контейнере `backend_api`. Впишите `admin_email` и `admin_password` в текущие значения переменных коллекции, не сохраняя пароль в файл.
 4. Результаты прогона записывайте в протокол [docs/manual_api_testing.xlsx](docs/manual_api_testing.xlsx) (47 кейсов: ожидаемый и фактический результат, статус).
 
 Заказы и пожертвования меняют данные (остатки, строки в таблицах). Чистое состояние для повторного прогона: `docker compose down -v && docker compose up --build`. Эндпоинты analytics требуют запущенный PostgreSQL.
@@ -77,6 +111,13 @@ docker compose down -v && docker compose up --build
 docker compose exec -T postgres_dwh psql -U church_admin -d church_dwh -c "UPDATE donations SET currency='USD' WHERE currency='RUB';"
 ```
 Таблицы лавки (`shop_orders`, `shop_order_lines`) backend создаёт сам при старте; в совсем новой базе их создаёт `docs/church_db_init.sql`. Если том с базой старый, а каталог `items` пуст, демо-товары добавятся автоматически.
+
+Новые колонки в существующие таблицы backend не добавляет. Если база создана до авторизации, записи к священнику и подтверждения email, выполните миграции по порядку (каждую можно запускать повторно) или начните с чистой базы (`docker compose down -v`):
+```bash
+for f in 06_appointment_metrics 07_auth_accounts 08_appointment_slots 09_email_verification; do
+  docker compose exec -T postgres_dwh psql -v ON_ERROR_STOP=1 -U church_admin -d church_dwh < analytics/sql/$f.sql
+done
+```
 
 ### По отдельности (без docker)
 ```bash
