@@ -24,7 +24,7 @@ export const Navbar: React.FC = () => {
         </span>
       </Link>
       <nav className="nav-links">
-        {NAV_LINKS.map((link) => (
+        {NAV_LINKS.filter((link) => link.key !== 'analytics' || user?.role === 'admin').map((link) => (
           <NavLink
             key={link.to}
             to={link.to}

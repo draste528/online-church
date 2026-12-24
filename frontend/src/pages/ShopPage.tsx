@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createOrder, fetchItems } from '../api';
-import { ORDER_TRACKING_MOCK } from '../config';
-import { saveMockOrder } from '../data/orders';
 import { CURRENCY, SHOW_DEV_HINTS } from '../config';
 import { CATEGORIES, type CategoryFilter, type ShopItem } from '../data/items';
 import { useI18n } from '../i18n';
@@ -76,41 +74,9 @@ export const ShopPage: React.FC = () => {
     setCheckingOut(true);
     setOrderError(false);
     try {
-      
-const result = await createOrder(
-  cartLines.map((l) => ({
-    item_id: l.item.id,
-    quantity: l.qty,
-  }))
-);
-
-if (ORDER_TRACKING_MOCK) {
-  const createdAt = new Date().toISOString();
-
-  saveMockOrder({
-    order_id: result.order_id,
-    status: 'accepted',
-    created_at: createdAt,
-    total: result.total,
-    lines: cartLines.map(({ item, qty }) => ({
-      item_id: item.id,
-      title: item.title,
-      quantity: qty,
-      unit_price: item.price,
-      line_total: item.price * qty,
-    })),
-    history: [
-      {
-        status: 'accepted',
-        at: createdAt,
-        note: null,
-      },
-    ],
-  });
-}
-
-setOrderId(result.order_id);
-setCart({});
+      const result = await createOrder(cartLines.map((l) => ({ item_id: l.item.id, quantity: l.qty })));
+      setOrderId(result.order_id);
+      setCart({});
 
       // Stock has changed: reload the catalogue so that sold-out items disappear.
       fetchItems()

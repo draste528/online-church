@@ -17,8 +17,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from analytics.src.api.routes.donations import resolve_timezone
 from analytics.src.config import settings
 from analytics.src.db import get_engine
+from analytics.src.security import require_admin
 
-router = APIRouter(prefix="/api/v1/analytics/orders", tags=["Analytics & Datamarts"])
+router = APIRouter(
+    prefix="/api/v1/analytics/orders", tags=["Analytics & Datamarts"], dependencies=[Depends(require_admin)]
+)
 log = logging.getLogger(__name__)
 
 CURRENCY = "USD"

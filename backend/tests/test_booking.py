@@ -5,10 +5,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import create_access_token
 from backend.app.db import get_db, init_db, make_engine
 from backend.app.main import app
 from backend.app.models import User
-from backend.app.security import create_access_token
 
 
 @pytest.fixture()
@@ -25,10 +25,11 @@ def actors():
         result = []
         with Session(engine) as db:
             for i, role in enumerate(("priest", "parishioner", "priest", "parishioner", "admin")):
-                user = User(username=str(i), email=f"{i}@example.org", password_hash="unused", role=role)
+                user = User(username=str(i), email=f"{i}@example.org", password_hash="unused", role=role,
+                            email_verified_at=datetime.now(UTC))  # booking needs a verified email
                 db.add(user)
                 db.flush()
-                result.append((str(user.user_id), {"Authorization": "Bearer " + create_access_token(user.user_id)[0]}))
+                result.append((str(user.user_id), {"Authorization": "Bearer " + create_access_token(user)[0]}))
             db.commit()
         yield result
     finally:
@@ -75,4 +76,4 @@ def test_booking(actors):
     assert client.post(base, headers=headers, json=body).json() == res.json()
     assert client.get(base, headers=m).json()["items"][0]["status"] == "rejected"
     assert client.delete(url, headers=p).status_code == 204
-    assert client.delete(url, headers=p).status_code == 204
+    assert client.delete(url, headers=p).status_code == 404  # closing deletes the slot; a gone slot is not found

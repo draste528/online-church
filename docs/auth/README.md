@@ -30,7 +30,7 @@ the protected profile and password forms; future cabinet sections can share its
 RequireAuth wrapper. Roles are accepted by the wrapper; backend permissions remain
 authoritative.
 
-Client validation mirrors the current backend rules: username 3–50 letters,
+Client validation mirrors the current backend rules: username 3–30 Latin letters,
 digits, `_`, `.` or `-`; password at least 10 characters and at most 72 UTF-8
 bytes, containing a letter and digit and differing from the email/username;
 birth year 1900 through current year minus 14; city at most 80 characters.

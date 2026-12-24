@@ -8,13 +8,13 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ..core.security import require_role
 from ..db import get_db
-from ..security import require_roles
 
 router = APIRouter(
     prefix="/api/v1/analytics/appointments",
     tags=["Analytics"],
-    dependencies=[Depends(require_roles("admin"))],
+    dependencies=[Depends(require_role("admin"))],
 )
 
 
@@ -42,6 +42,7 @@ class AppointmentSummary(BaseModel):
 def get_appointment_summary(
     request: Request, response: Response, db: Session = Depends(get_db),
 ) -> AppointmentSummary:
+    """Admin only. Weekly totals; weeks with fewer than 5 requests are suppressed."""
     if request.query_params:
         raise HTTPException(
             status_code=422,

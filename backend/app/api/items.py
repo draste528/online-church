@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Item as ItemRow
+from .responses import errors
 
-router = APIRouter(prefix="/api/v1/items", tags=["Shop"])
+router = APIRouter(prefix="/api/v1/items", tags=["Shop"], responses=errors(503))
 
 
 class Item(BaseModel):
@@ -82,8 +83,9 @@ def list_categories(db: Session = Depends(get_db)):
     return [CategoryInfo(category=category, count=count) for category, count in rows]
 
 
-@router.get("/{item_id}", response_model=Item)
+@router.get("/{item_id}", response_model=Item, responses=errors(404))
 def get_item(item_id: uuid.UUID, db: Session = Depends(get_db)):
+    """One shop item."""
     item = db.get(ItemRow, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found")

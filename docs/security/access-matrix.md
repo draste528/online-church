@@ -11,27 +11,41 @@
 | `GET /health` | да | да | да | да | `test_access_matrix[GET /health]` |
 | `GET /api/v1/items`, `/items/categories`, `/items/{id}` | да | да | да | да | `test_access_matrix[GET /api/v1/items*]` |
 | `POST /api/v1/orders` | да | да | да | да | `test_access_matrix[POST /api/v1/orders]` |
+| `GET /api/v1/orders/{id}` | да, по UUID | да, по UUID | да, по UUID | да, по UUID | `test_access_matrix[GET …/orders/{id}]` |
+| `PATCH /api/v1/orders/{id}/status` | 401 | 403 | да | да | `test_access_matrix[PATCH …/status]` |
 | `POST /api/v1/donations` | да | да | да | да | `test_access_matrix[POST /api/v1/donations]` |
 | `POST /api/v1/chats/messages` | да | да | да | да | `test_access_matrix[POST /api/v1/chats/messages]` |
 | `POST /api/v1/auth/register`, `/login` | да | да | да | да | `test_access_matrix[POST …/register]`, `[POST …/login]` |
+| `POST /api/v1/auth/verify-email` | да | да | да | да | `test_access_matrix[POST …/verify-email]`, `test_email_verification.py` |
+| `POST /api/v1/auth/resend-verification` | 401 | да | да | да | `test_access_matrix[POST …/resend-verification]` |
 | `POST /api/v1/auth/refresh`, `/logout` | по cookie | по cookie | по cookie | по cookie | `test_refresh_without_a_cookie_is_refused`, `test_logout_without_a_cookie_is_harmless`, `test_auth_bypass.py` §4 |
 | `GET /api/v1/auth/me` | 401 | только свой | только свой | только свой | `test_access_matrix[GET …/me]` |
 | `PATCH /api/v1/auth/me` | 401 | только свой | только свой | только свой | `test_access_matrix[PATCH …/me]`, `test_auth_bypass.py` §5 |
 | `POST /api/v1/auth/change-password` | 401 | только свой | только свой | только свой | `test_access_matrix[POST …/change-password]` |
 | `PATCH /api/v1/users/{id}/role` | 401 | 403 | 403 | да (не себе: 400) | `test_access_matrix[PATCH …/role]`, `test_auth_bypass.py` §6 |
 | `GET /api/v1/analytics/appointments/summary` | 401 | 403 | 403 | да | `test_access_matrix[GET …/appointments/summary]` |
+| `GET /api/v1/priests` | 401 | да | 403 | 403 | `test_access_matrix[GET …/priests]` |
+| `GET /api/v1/appointments/slots` | 401 | да | да | 403 | `test_access_matrix[GET …/slots]` |
+| `POST /api/v1/appointments/slots`, `DELETE …/slots/{id}` | 401 | 403 | только свои (чужой: 404) | 403 | `test_access_matrix[… /slots]`, `test_appointments.py` |
+| `GET /api/v1/appointments` | 401 | только свои | только назначенные ему | 403 | `test_access_matrix[GET …/appointments]`, `test_appointments.py` |
+| `POST /api/v1/appointments` | 401 | да, если email подтверждён | 403 | 403 | `test_access_matrix[POST …/appointments]` |
+| `PATCH /api/v1/appointments/{id}` | 401 | 403 | только назначенные ему (чужая: 404) | 403 | `test_access_matrix[PATCH …/appointments/{id}]`, `test_appointments.py` |
 | Остальные методы на этих адресах (`DELETE`, `PUT`, `GET /donations`…) | 405 | 405 | 405 | 405 | `test_other_http_methods_are_not_served` |
+
+## Сервис аналитики (порт 8000)
+
+Проверяет токен, выданный бэкендом (общий `JWT_SECRET`), тесты: `analytics/tests/test_access.py`. Роль берётся из токена:
+снятие роли действует после его истечения (`ACCESS_TOKEN_MINUTES`).
+
+| Операция | Аноним | parishioner | priest | admin |
+|---|---|---|---|---|
+| `GET /health`, `GET /api/v1/analytics/donations/summary` | да | да | да | да |
+| `POST /api/v1/analytics/sessions` | да, с лимитом (429) | да | да | да |
+| `GET /api/v1/analytics/summary`, `/funds-distribution`, `/orders/summary`, `/registrations/summary`, `/sessions/summary` | 401 | 403 | 403 | да |
 
 ## Что матрица не покрывает
 
-- **Заказы и пожертвования анонимны по замыслу**: у `shop_orders` и `donations` нет владельца, а операций чтения
-  по номеру нет (`GET /orders/{id}` ждёт SCRUM-27), поэтому проверять IDOR пока не на чем. Когда эндпоинт появится,
-  в матрицу добавляются строки «свой / чужой заказ» и тест «Б читает заказ А — 404». Заготовка:
-  `test_order_tracking.py`, тест с `xfail(reason="SCRUM-27")`.
-- **Сервис аналитики (порт 8000) не проверяет роли вообще**, поэтому в матрицу он не входит. Это замечание
-  SEC-01 в `owasp-review.md`: после его исправления строки аналитики добавляются сюда.
-- Операции записи к священнику (SCRUM-24/37) в `dev` отсутствуют: строки появятся вместе с кодом.
-
-### Booking
-Only parishioners list priests and request bookings. Both participants list their own appointments.
-Priests manage their own slots and statuses. Parishioners see only free slots. Admin has no booking access.
+- **Заказы и пожертвования доступны гостю по замыслу.** `GET /orders/{id}` открывает заказ любому, кто знает его UUID
+  (контракт отслеживания, `docs/order-tracking.md`): имя покупателя в ответе не отдаётся.
+- Записи к священнику: «Б читает и меняет запись А» проверяет `test_other_peoples_objects_are_hidden`
+  в `backend/tests/test_appointments.py`.

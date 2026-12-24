@@ -7,8 +7,10 @@ import { GroupChatPage } from './pages/GroupChatPage';
 import { DonatePage } from './pages/DonatePage';
 import { ForgivenessPage } from './pages/ForgivenessPage';
 import { HomePage } from './pages/HomePage';
+import { AnalyticsDashboard } from './pages/AnalyticsDashboard';
 import { LibraryPage } from './pages/LibraryPage';
 import { ShopPage } from './pages/ShopPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { sessionTracker } from './utils/sessionTracker';
 import { AuthProvider } from './auth/AuthProvider';
@@ -55,6 +57,7 @@ export const App: React.FC = () => (
       <main>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/cabinet" element={<RequireAuth><CabinetPage /></RequireAuth>} />
           <Route path={bookingPath} element={<RequireAuth roles={['parishioner']}><AppointmentsPage /></RequireAuth>} />
@@ -63,10 +66,11 @@ export const App: React.FC = () => (
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/orders" element={<OrderTrackingPage />} />
           <Route path="/orders/:orderId" element={<OrderTrackingPage />} />
+          <Route path="/analytics" element={<RequireAuth roles={['admin']}><AnalyticsDashboard /></RequireAuth>} />
           <Route path="/forgiveness" element={<ForgivenessPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/chat" element={<ChatPage />} />
-          <Route path="/group-chat" element={<GroupChatPage />} />
+          <Route path="/group-chat" element={<RequireAuth><GroupChatPage /></RequireAuth>} />
           <Route path="/donate" element={<DonatePage />} />
           <Route path="/donations" element={<Navigate to="/donate" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
