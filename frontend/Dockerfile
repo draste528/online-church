@@ -12,6 +12,8 @@ COPY frontend/ ./
 ARG VITE_API_URL=http://localhost:8080
 ARG VITE_ANALYTICS_URL=http://localhost:8000
 RUN npm run build
+# vite writes its bundled config here on every start; the build left the folder owned by root.
+RUN mkdir -p node_modules/.vite-temp && chown node:node node_modules/.vite-temp
 
 # The built site with security headers (vite.config.ts, SEC-06), served by an unprivileged user (SEC-11).
 # shortcut: vite preview is a small static server, not a hardened one; nginx in front of dist/ for a public deploy.
