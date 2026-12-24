@@ -343,6 +343,53 @@ def test_migration_brings_an_old_database_to_the_new_schema(postgres):
     assert olga.call("GET", API).json()["total"] == 1
 
 
+def test_migration_converts_the_booking_draft_schema(postgres):
+    """A database that ran the draft 07_booking.sql: closed slots go, keys move into appointments."""
+    fresh = booking_schema(postgres)
+    priest, olga = Person(postgres, "priest"), Person(postgres, "parishioner")
+    key = uuid.uuid4()
+    with postgres.begin() as conn:
+        conn.execute(text("DROP TABLE appointment_slots"))
+        conn.execute(text("DROP INDEX uq_appointments_active_slot, uq_appointments_idempotency"))
+        conn.execute(text("ALTER TABLE appointments DROP COLUMN idempotency_key"))
+        conn.execute(text(
+            "CREATE TABLE appointment_slots (slot_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "
+            "priest_id uuid NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, "
+            "scheduled_at timestamptz NOT NULL, closed boolean NOT NULL DEFAULT false)"
+        ))
+        conn.execute(text(
+            "CREATE UNIQUE INDEX uq_open_slot ON appointment_slots(priest_id, scheduled_at) WHERE closed IS FALSE"
+        ))
+        conn.execute(text(
+            "CREATE UNIQUE INDEX uq_active_booking ON appointments(priest_id, scheduled_at) "
+            "WHERE status IN ('requested','approved')"
+        ))
+        for at, closed in ((START, False), (START, True), (START + timedelta(minutes=30), True)):
+            conn.execute(text("INSERT INTO appointment_slots (priest_id, scheduled_at, closed) VALUES (:p, :at, :c)"),
+                         {"p": priest.id, "at": at, "c": closed})
+        appointment_id = conn.execute(
+            text("INSERT INTO appointments (parishioner_id, priest_id, scheduled_at, appointment_type) "
+                 "VALUES (:parishioner, :priest, :at, 'confession') RETURNING appointment_id"),
+            {"parishioner": olga.id, "priest": priest.id, "at": START},
+        ).scalar_one()
+        conn.execute(text(
+            "CREATE TABLE appointment_keys (parishioner_id uuid REFERENCES users(user_id) ON DELETE CASCADE, "
+            "key uuid NOT NULL, appointment_id uuid NOT NULL REFERENCES appointments(appointment_id) "
+            "ON DELETE CASCADE, expires_at timestamptz NOT NULL, PRIMARY KEY (parishioner_id, key))"
+        ))
+        conn.execute(text("INSERT INTO appointment_keys VALUES (:p, :k, :a, now() + interval '1 day')"),
+                     {"p": olga.id, "k": key, "a": appointment_id})
+
+    run_sql(postgres, "analytics/sql/08_appointment_slots.sql")
+    run_sql(postgres, "analytics/sql/08_appointment_slots.sql")
+
+    assert booking_schema(postgres) == fresh
+    with postgres.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM appointment_slots")).scalar_one() == 1
+        assert conn.execute(text("SELECT idempotency_key FROM appointments")).scalar_one() == key
+        assert conn.execute(text("SELECT to_regclass('appointment_keys')")).scalar_one() is None
+
+
 def test_account_migrations_keep_old_users_signed_up_and_verified(postgres):
     """07 and 09 on the schema before BE-006: an old account logs in and may book."""
     email, password = "old@example.com", "Str0ngPass!"

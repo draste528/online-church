@@ -242,8 +242,9 @@ erDiagram
 ### Booking deployment
 
 For existing PostgreSQL databases, run analytics/sql/04_user_sessions_schema.sql,
-05_users_registration_profile.sql (if needed), 06_appointment_metrics.sql and 07_booking.sql
-in order with psql -v ON_ERROR_STOP=1. Never rerun the destructive initial schema.
+05_users_registration_profile.sql (if needed), 06_appointment_metrics.sql, 07_auth_accounts.sql,
+08_appointment_slots.sql and 09_email_verification.sql in order with psql -v ON_ERROR_STOP=1
+(08 also converts a database that ran the earlier 07_booking.sql draft). Never rerun the destructive initial schema.
 After the writer starts, run SELECT appointment_metrics.enable() once.
 Register two accounts, assign one priest via the administrator role endpoint, open tomorrow's
 slot in /cabinet/appointments and book at /appointments from the other account.

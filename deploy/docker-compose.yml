@@ -16,7 +16,6 @@ services:
       - ../analytics/sql/03_seed_demo_donations.sql:/docker-entrypoint-initdb.d/03_seed_demo_donations.sql:ro
       - ../analytics/sql/04_user_sessions_schema.sql:/docker-entrypoint-initdb.d/04_user_sessions_schema.sql:ro
       - ../analytics/sql/06_appointment_metrics.sql:/docker-entrypoint-initdb.d/06_appointment_metrics.sql:ro
-      - ../analytics/sql/07_booking.sql:/docker-entrypoint-initdb.d/07_booking.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U church_admin -d church_dwh"]
       interval: 5s
