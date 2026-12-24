@@ -58,16 +58,18 @@ services:
       - PASSWORD_MIN_LENGTH=${PASSWORD_MIN_LENGTH:-10}
       # Empty = false in development, true in production.
       - COOKIE_SECURE=${COOKIE_SECURE:-}
-      # Verification letters. Without SMTP_HOST the link is written to the backend log (development only).
+      # Verification letters go to Mailpit (inbox: http://localhost:8025) unless SMTP_HOST names a real server.
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
-      - SMTP_HOST=${SMTP_HOST:-}
-      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_FROM=${SMTP_FROM:-}
     depends_on:
       postgres_dwh:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   analytics_api:
     build:
@@ -108,6 +110,14 @@ services:
     depends_on:
       - backend_api
       - analytics_api
+
+  # Test mail server for development: accepts letters to any address, sends nothing out, keeps them in memory.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: church_mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
 
 volumes:
   postgres_church_data:

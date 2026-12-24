@@ -56,6 +56,7 @@ docker compose up --build
 | Backend (Swagger: `/docs`) | http://localhost:8080 |
 | Analytics (Swagger: `/docs`) | http://localhost:8000 |
 | PostgreSQL | localhost:5432 (`church_admin` / `church_dwh`) |
+| Mailpit (письма подтверждения email) | http://localhost:8025 |
 
 Демо-пожертвования для статистики (`analytics/sql/03_seed_demo_donations.sql`) загружаются при **первом** старте пустой базы. Если том с базой уже существует, загрузите их вручную (команду можно запускать повторно, дубликатов не будет):
 ```bash
@@ -104,7 +105,7 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 | `PASSWORD_MIN_LENGTH` | backend | `10` | минимальная длина пароля (максимум 128) |
 | `COOKIE_SECURE` | backend | `false` (в production `true`) | cookie сессии только по HTTPS |
 | `FRONTEND_URL` | backend | `http://localhost:3000` | адрес сайта в ссылке из письма |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | backend | пусто / `587` / … | почтовый сервер для писем подтверждения email (`587` — STARTTLS, `465` — TLS); без `SMTP_HOST` письма не уходят, а в разработке ссылка пишется в лог |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | backend | пусто / `587` / … (в docker compose: `mailpit` / `1025`) | почтовый сервер для писем подтверждения email (`587` — STARTTLS, `465` — TLS). В docker compose по умолчанию письма принимает Mailpit: любой адрес, ничего не уходит наружу, ящик на http://localhost:8025. Без Docker и без `SMTP_HOST` письма не уходят, а в разработке ссылка пишется в лог |
 | `DATABASE_URL` | backend | локальный SQLite | строка подключения к БД (в compose — Postgres) |
 | `LOG_LEVEL` | backend, analytics | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 | `CORS_ORIGINS` | backend, analytics | backend: `http://localhost:3000`, analytics: `*` | разрешённые адреса браузера через запятую; backend не принимает `*` (вход использует cookie) |
