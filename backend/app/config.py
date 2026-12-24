@@ -60,7 +60,8 @@ def chat_mode() -> str:
 
 
 def seed_on_startup() -> bool:
-    """SEED_ON_STARTUP (default true): fill an empty `items` table with the demo catalogue."""
+    """SEED_ON_STARTUP (default true): fill an empty `items` table with the demo catalogue; outside production
+    also create the demo accounts and slots (demo.py)."""
     return os.getenv("SEED_ON_STARTUP", "true").strip().lower() not in {"0", "false", "no", "off"}
 
 
