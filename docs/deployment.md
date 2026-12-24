@@ -22,10 +22,9 @@ git checkout dev
 | из корня с флагами: `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build -d` | `deploy/.env` |
 
 ```bash
-cp deploy/.env.example .env      # или deploy/.env — см. таблицу
-python3 -c "import secrets; print('JWT_SECRET=' + secrets.token_urlsafe(48))" >> .env
-python3 -c "import secrets; print('POSTGRES_PASSWORD=' + secrets.token_urlsafe(24))" >> .env
+scripts/init-env.sh              # создаёт или дополняет .env в корне; для deploy/: scripts/init-env.sh deploy/.env
 ```
+Скрипт копирует шаблон, если `.env` нет, генерирует `JWT_SECRET`, задаёт `POSTGRES_PASSWORD` и ничего не выводит на экран. Уже заданные значения не меняет.
 
 | Переменная | Назначение | Пример | Обязательность |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Online Church — Backend
 
-**Быстрый старт:** клонируйте весь репозиторий и запустите из его корня `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build -d` (сначала `cp deploy/.env.example deploy/.env` и впишите `JWT_SECRET`). Проверьте `http://localhost:8080/health` и Swagger UI `http://localhost:8080/docs`. Backend требует секрет `JWT_SECRET`, подробности — в [инструкции развёртывания](../docs/deployment.md).
+**Быстрый старт:** клонируйте весь репозиторий и запустите из его корня `scripts/init-env.sh`, затем `docker compose up --build -d`. Проверьте `http://localhost:8080/health` и Swagger UI `http://localhost:8080/docs`. Backend требует секрет `JWT_SECRET`, подробности — в [инструкции развёртывания](../docs/deployment.md).
 
 **Где узнать больше:** [оглавление документации](../docs/README.md), [OpenAPI](../api/README.md), [стек](../docs/adr/ADR-0001-technology-stack.md), [база данных](../docs/database.md), [правила участия](../CONTRIBUTING.md).
 
@@ -21,7 +21,7 @@ REST API серверной части сервиса «Онлайн-Церко�
 
 ## Запуск
 ```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up --build        # из корня репозитория
+docker compose up --build        # из корня репозитория
 # API:     http://localhost:8080
 # Swagger: http://localhost:8080/docs
 ```
@@ -48,7 +48,7 @@ Backend работает с БД через SQLAlchemy (`app/models.py`, `app/db
 - При регистрации роль всегда `parishioner`; лишние поля (`role`, `is_deleted`, ...) — `422`. Роль меняет администратор: `PATCH /api/v1/users/{user_id}/role`.
 - **Логи**: только user_id и результат (`login ok`, `login failed`, `login locked`, `refresh token reuse`) с request id; пароли, хеши, токены и email не пишутся (исключение — ссылка подтверждения в разработке без `SMTP_HOST`).
 
-Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — по порядку `analytics/sql/04_user_sessions_schema.sql`, `05_users_registration_profile.sql` (если база старше PR #10), `06_appointment_metrics.sql`, `07_auth_accounts.sql`, `08_appointment_slots.sql` и `09_email_verification.sql` (команда — в разделе «Если база уже существует» корневого README) — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose --env-file deploy/.env -f deploy/docker-compose.yml down -v`.
+Новые колонки и таблицы есть в `docs/church_db_init.sql`. Таблицы backend создаёт при старте, но колонки в уже существующие таблицы не добавляет. Старую базу нужно мигрировать — по порядку `analytics/sql/04_user_sessions_schema.sql`, `05_users_registration_profile.sql` (если база старше PR #10), `06_appointment_metrics.sql`, `07_auth_accounts.sql`, `08_appointment_slots.sql` и `09_email_verification.sql` (команда — в разделе «Если база уже существует» корневого README) — или пересоздать: удалить `backend/church_dev.db` или выполнить `docker compose down -v`.
 
 Защита эндпоинтов:
 ```python
@@ -65,7 +65,7 @@ def create(..., user: User | None = Depends(get_optional_user)): ...  # гост
 Администратор создаётся только командой на сервере (через API — никогда; демо-администратор из раздела ниже есть только в разработке); пароль спрашивается дважды через `getpass`:
 ```bash
 python -m backend.app.create_admin --email admin@example.com --username admin
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml exec backend_api python -m backend.app.create_admin --email admin@example.com --username admin
+docker compose exec backend_api python -m backend.app.create_admin --email admin@example.com --username admin
 ```
 
 ### Демо-аккаунты (только разработка)
