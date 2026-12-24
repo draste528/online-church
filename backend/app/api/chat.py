@@ -18,10 +18,11 @@ from functools import partial
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..config import CHAT_PROVIDERS, chat_provider
+from ..core.security import write_rate_limit
 from ..services import hive
 from .responses import errors
 
@@ -40,9 +41,8 @@ RETRYABLE_STATUS_CODES = {400, 404, 408, 429}  # plus every 5xx: another model m
 ERROR_REASON_MAX_CHARS = 300
 
 DISCLAIMER = "Разговор с ИИ-консультантом не заменяет таинство исповеди и личную беседу со священником."
-DEMO_REPLY = (
-    "Мир вам! Ваше сообщение получено. Сейчас включён демонстрационный режим: "
-    "ИИ-консультант не подключён (не задан ключ OPENROUTER_API_KEY или HIVE_API_KEY)."
+DEMO_REPLY = (  # no setting names here: the reply is public (SEC-13)
+    "Мир вам! Ваше сообщение получено. Сейчас включён демонстрационный режим: ИИ-консультант не подключён."
 )
 SYSTEM_PROMPT = (
     "Ты — ИИ-консультант православного прихода «Онлайн-Церковь». Отвечай по-русски, спокойно, доброжелательно "
@@ -280,7 +280,12 @@ async def request_ai_reply_with_fallback(
     return await ask(api_key, models[-1], messages)
 
 
-@router.post("/messages", response_model=ChatMessageOut, responses=errors(502, 504))
+@router.post(
+    "/messages",
+    response_model=ChatMessageOut,
+    responses=errors(429, 502, 504),
+    dependencies=[Depends(write_rate_limit)],
+)
 async def send_message(message: ChatMessageIn):
     """Answer a parishioner's message. Real AI reply when a key is configured, demo reply otherwise."""
     provider = active_provider()

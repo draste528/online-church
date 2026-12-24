@@ -599,6 +599,8 @@ paths:
           description: Не найдено
         '409':
           description: Конфликт с текущим состоянием
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
         '422':
           description: Validation Error
           content:
@@ -708,6 +710,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatMessageOut'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
         '502':
           description: ИИ-сервис ответил ошибкой
         '504':
@@ -745,6 +749,8 @@ paths:
         '401':
           description: 'Нет входа: токен или cookie отсутствуют, недействительны или истекли; при входе — неверный email или
             пароль'
+        '429':
+          description: Слишком много запросов, см. заголовок Retry-After
         '422':
           description: Validation Error
           content:

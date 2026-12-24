@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..core.security import get_optional_user, require_role
+from ..core.security import get_optional_user, require_role, write_rate_limit
 from ..db import get_db
 from ..models import Item, ShopOrder, ShopOrderEvent, ShopOrderLine, User
 from .responses import errors
@@ -115,7 +115,10 @@ def _load_order(db: Session, order_id: uuid.UUID, for_update: bool = False) -> S
     return order
 
 
-@router.post("", response_model=OrderOut, status_code=201, responses=errors(401, 404, 409))
+@router.post(
+    "", response_model=OrderOut, status_code=201, responses=errors(401, 404, 409, 429),
+    dependencies=[Depends(write_rate_limit)],
+)
 def create_order(order: OrderIn, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
     """Check the cart against stock, save the order and decrease stock, all in one transaction.
     Guests may order; with a Bearer token the order is linked to the user."""

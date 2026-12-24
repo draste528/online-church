@@ -110,11 +110,15 @@ async def lifespan(_: FastAPI):
     log.info("Shutting down %s", SERVICE_NAME)
 
 
+PUBLIC_DOCS = not is_production()  # SEC-09: no Swagger and no schema to read in production
 app = FastAPI(
     title="Online Orthodox Church API",
     version=APP_VERSION,
     description="Backend API for church shop, prayer requests, and pastoral services.",
     lifespan=lifespan,
+    docs_url="/docs" if PUBLIC_DOCS else None,
+    redoc_url="/redoc" if PUBLIC_DOCS else None,
+    openapi_url="/openapi.json" if PUBLIC_DOCS else None,
 )
 
 _origins, _ = cors_origins()  # raises on "*": no start with a CORS setup that cannot carry the login cookie

@@ -154,6 +154,12 @@ def auth_rate_limit_per_minute() -> int:
     return _int_setting("AUTH_RATE_LIMIT_PER_MINUTE", 20, 1, 10_000)
 
 
+def write_rate_limit_per_minute() -> int:
+    """WRITE_RATE_LIMIT_PER_MINUTE: orders, donations and AI chat messages per client IP per minute, each counted
+    on its own, 30 by default."""
+    return _int_setting("WRITE_RATE_LIMIT_PER_MINUTE", 30, 1, 10_000)
+
+
 PASSWORD_MAX_LENGTH = 128
 
 

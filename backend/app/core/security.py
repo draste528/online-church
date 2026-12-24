@@ -14,6 +14,7 @@ from the database on every request: a role change or a deletion applies at once,
 """
 
 import hashlib
+import logging
 import math
 import re
 import secrets
@@ -44,9 +45,12 @@ from ..config import (
     jwt_secret,
     password_min_length,
     refresh_token_days,
+    write_rate_limit_per_minute,
 )
 from ..db import get_db
 from ..models import RefreshToken, User
+
+log = logging.getLogger(__name__)
 
 TOKEN_ISSUER = "online-church"
 TOKEN_AUDIENCE = "online-church-web"
@@ -156,6 +160,7 @@ def decode_access_token(token: str) -> uuid.UUID:
     except jwt.ExpiredSignatureError:
         raise _unauthorized("Срок действия токена истёк. Войдите снова.") from None
     except (jwt.PyJWTError, ValueError, TypeError):
+        log.warning("access token rejected: invalid")  # SEC-08; an expired one is routine and not logged
         raise _unauthorized("Недействительный токен.") from None
 
 
@@ -310,8 +315,11 @@ def get_optional_user(
 def require_role(*roles: str):
     """Dependency that lets through only users with one of the given roles (403 otherwise)."""
 
-    def check(user: User = Depends(get_current_user)) -> User:
+    def check(request: Request, user: User = Depends(get_current_user)) -> User:
         if user.role not in roles:
+            log.warning(
+                "access denied: user=%s role=%s %s %s", user.user_id, user.role, request.method, request.url.path
+            )
             raise HTTPException(status_code=403, detail="Недостаточно прав.")
         return user
 
@@ -379,6 +387,7 @@ class RateLimiter:
 
 auth_rate_limiter = RateLimiter()
 verification_rate_limiter = RateLimiter()  # letters per user
+write_rate_limiter = RateLimiter()  # orders, donations and AI chat (SEC-05)
 
 
 def auth_rate_limit(request: Request) -> None:
@@ -386,8 +395,18 @@ def auth_rate_limit(request: Request) -> None:
 
     The key is the TCP peer address. X-Forwarded-For is not trusted (anyone can send it); behind a reverse
     proxy configure uvicorn --proxy-headers --forwarded-allow-ips so the peer is the real client."""
+    _limit(auth_rate_limiter, request.client.host if request.client else "unknown", auth_rate_limit_per_minute())
+
+
+def write_rate_limit(request: Request) -> None:
+    """Dependency of the anonymous write endpoints (orders, donations, AI chat): 429 above
+    WRITE_RATE_LIMIT_PER_MINUTE per client IP and endpoint, so a script cannot flood the shop or the AI bill."""
     ip = request.client.host if request.client else "unknown"
-    wait = auth_rate_limiter.hit(ip, auth_rate_limit_per_minute())
+    _limit(write_rate_limiter, f"{ip} {request.url.path}", write_rate_limit_per_minute())
+
+
+def _limit(limiter: RateLimiter, key: str, limit: int) -> None:
+    wait = limiter.hit(key, limit)
     if wait:
         raise HTTPException(
             status_code=429,
